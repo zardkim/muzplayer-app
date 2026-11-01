@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'unsafe-inline'; img-src 'self'" />
+<title>muzplayer</title>
+<link rel="stylesheet" href="connect.css" />
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="" width="72" height="72" />
+    <h1><b>muz</b><span>player</span></h1>
+    <p class="muted">NAS의 muzplayer 서버에 연결합니다.</p>
+  </header>
+
+  <p id="notice" class="notice" hidden></p>
+
+  <section>
+    <h2>서버 주소</h2>
+    <form id="add">
+      <input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+             placeholder="예: 192.168.0.10:8000 또는 https://music.example.com" required />
+      <button type="submit" class="primary">연결</button>
+    </form>
+    <p class="hint">집 안 주소와 외부 주소를 둘 다 저장해 두면, 시작할 때 연결되는 것을 차례로 씁니다.</p>
+    <div id="cert" class="cert" hidden>
+      <p><b>이 서버의 인증서를 확인할 수 없습니다.</b><br />NAS에서 직접 만든 인증서라면 신뢰해도 됩니다. 이 인증서만 기억합니다.</p>
+      <p class="mono" id="certInfo"></p>
+      <button type="button" id="trust">이 인증서 신뢰하고 연결</button>
+    </div>
+    <ul id="servers"></ul>
+  </section>
+
+  <section>
+    <h2>창과 단축키</h2>
+    <label class="row"><input id="closeToTray" type="checkbox" /> 창을 닫으면 트레이로 숨기고 계속 재생</label>
+    <label class="row"><input id="scEnabled" type="checkbox" /> 전역 단축키 사용 (다른 프로그램을 쓰는 중에도)</label>
+    <div class="grid">
+      <label>재생 / 일시정지<input id="scToggle" type="text" spellcheck="false" /></label>
+      <label>다음 곡<input id="scNext" type="text" spellcheck="false" /></label>
+      <label>이전 곡<input id="scPrev" type="text" spellcheck="false" /></label>
+    </div>
+    <p class="hint">형식: <span class="mono">Ctrl+Alt+Space</span>, <span class="mono">Ctrl+Shift+P</span>. 키보드의 미디어 키(⏯ ⏭ ⏮)는 따로 설정하지 않아도 됩니다.</p>
+    <div class="actions">
+      <button type="button" id="save">저장</button>
+      <button type="button" id="reset" class="link">기본값으로</button>
+      <span id="saved" class="muted"></span>
+    </div>
+  </section>
+
+  <footer class="muted" id="footer"></footer>
+</main>
+
+<script>
+const api = window.muzConnect
+const $ = (id) => document.getElementById(id)
+const reason = new URLSearchParams(location.search).get('reason')
+let current = null
+let pendingCert = null
+
+const ERR = {
+  unreachable: '연결할 수 없습니다. 주소와 포트, NAS가 켜져 있는지 확인하세요.',
+  not_muzplayer: '응답은 오지만 muzplayer 서버가 아닙니다. 주소를 확인하세요.',
+  cert_untrusted: '이 서버의 인증서를 확인할 수 없습니다.',
+}
+
+function notice(text, kind) {
+  const el = $('notice')
+  el.textContent = text || ''
+  el.hidden = !text
+  el.className = 'notice' + (kind ? ' ' + kind : '')
+}
+
+function renderServers(servers) {
+  const ul = $('servers')
+  ul.innerHTML = ''
+  for (const origin of servers) {
+    const li = document.createElement('li')
+    const name = document.createElement('button')
+    name.type = 'button'
+    name.className = 'server'
+    name.textContent = origin
+    if (origin === current) name.classList.add('current')
+    name.onclick = () => connect(origin)
+    const del = document.createElement('button')
+    del.type = 'button'
+    del.className = 'link'
+    del.textContent = '삭제'
+    del.onclick = async () => {
+      await api.forget(origin)
+      load()
+    }
+    li.append(name, del)
+    ul.append(li)
+  }
+}
+
+async function connect(address) {
+  notice('연결하는 중…')
+  $('cert').hidden = true
+  const r = await api.open(address)
+  if (r.ok) return // the window moves on to the server
+  if (r.error === 'cert_untrusted' && r.cert) {
+    pendingCert = { address, ...r.cert }
+    $('certInfo').textContent = `${r.cert.host}\n${r.cert.subject}\nSHA-256 ${r.cert.fingerprint}`
+    $('cert').hidden = false
+    notice('')
+    return
+  }
+  notice(ERR[r.error] || ERR.unreachable, 'error')
+}
+
+async function load() {
+  const s = await api.state()
+  current = s.current
+  renderServers(s.servers)
+  $('closeToTray').checked = s.closeToTray
+  $('scEnabled').checked = s.shortcuts.enabled
+  $('scToggle').value = s.shortcuts.toggle
+  $('scNext').value = s.shortcuts.next
+  $('scPrev').value = s.shortcuts.prev
+  $('reset').onclick = () => {
+    $('scToggle').value = s.defaults.toggle
+    $('scNext').value = s.defaults.next
+    $('scPrev').value = s.defaults.prev
+  }
+  $('footer').textContent = `muzplayer for Windows ${s.version}`
+}
+
+$('add').onsubmit = (e) => {
+  e.preventDefault()
+  connect($('address').value)
+}
+$('trust').onclick = async () => {
+  if (!pendingCert) return
+  await api.trust(pendingCert.host, pendingCert.fingerprint)
+  connect(pendingCert.address)
+}
+$('save').onclick = async () => {
+  const r = await api.saveSettings({
+    closeToTray: $('closeToTray').checked,
+    shortcuts: { enabled: $('scEnabled').checked, toggle: $('scToggle').value.trim(), next: $('scNext').value.trim(), prev: $('scPrev').value.trim() },
+  })
+  $('saved').textContent = r.failed.length ? `다른 프로그램이 쓰는 단축키: ${r.failed.join(', ')}` : '저장했습니다.'
+}
+
+if (reason === 'unreachable') notice('저장된 서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인하거나 다른 주소를 고르세요.', 'error')
+load()
+</script>
+</body>
+</html>

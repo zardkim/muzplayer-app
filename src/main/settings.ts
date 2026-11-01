@@ -1,0 +1,75 @@
+import { app } from 'electron'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+// What the app remembers, in %APPDATA%\muzplayer\settings.json: the servers (tried in order), the
+// window, the shortcuts and a few choices. Written whole on each change (a small file).
+
+export interface Shortcuts {
+  enabled: boolean
+  toggle: string
+  next: string
+  prev: string
+}
+
+export interface Settings {
+  servers: string[] // origins, the one that answered last first ("http://192.168.0.10:8000")
+  bounds: { x?: number; y?: number; width: number; height: number; maximized: boolean }
+  closeToTray: boolean // the window's X hides it; the music plays on (tray → quit to stop)
+  trayHintShown: boolean // the "still playing in the tray" notice, once
+  shortcuts: Shortcuts
+  trustedCerts: Record<string, string> // host -> certificate fingerprint the user trusted (self-signed LAN https)
+}
+
+export const DEFAULT_SHORTCUTS: Shortcuts = {
+  enabled: true,
+  toggle: 'Ctrl+Alt+Space',
+  next: 'Ctrl+Alt+Right',
+  prev: 'Ctrl+Alt+Left',
+}
+
+const DEFAULTS: Settings = {
+  servers: [],
+  bounds: { width: 1280, height: 820, maximized: false },
+  closeToTray: true,
+  trayHintShown: false,
+  shortcuts: DEFAULT_SHORTCUTS,
+  trustedCerts: {},
+}
+
+const file = () => join(app.getPath('userData'), 'settings.json')
+let cache: Settings | null = null
+
+export function settings(): Settings {
+  if (cache) return cache
+  try {
+    const saved = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings>
+    cache = { ...DEFAULTS, ...saved, shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
+  } catch {
+    cache = structuredClone(DEFAULTS)
+  }
+  return cache
+}
+
+export function update(change: Partial<Settings>): Settings {
+  cache = { ...settings(), ...change }
+  const path = file()
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path + '.tmp', JSON.stringify(cache, null, 2))
+  renameSync(path + '.tmp', path) // never a half-written file
+  return cache
+}
+
+/** "nas.local:8000" -> "http://nas.local:8000"; anything that isn't an http(s) address -> null. */
+export function normalizeServer(input: string): string | null {
+  let text = input.trim()
+  if (!text) return null
+  if (!/^https?:\/\//i.test(text)) text = 'http://' + text
+  try {
+    const url = new URL(text)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return url.origin
+  } catch {
+    return null
+  }
+}

@@ -1,0 +1,31 @@
+# Windows installer (NSIS, per user: no administrator rights) and a portable zip.
+appId: kr.nurilab.muzplayer
+productName: muzplayer
+copyright: nuricom
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+asar: true
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  artifactName: muzplayer-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: muzplayer
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  language: "1042"
+  deleteAppDataOnUninstall: false
+publish: null
