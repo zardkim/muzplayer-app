@@ -52,10 +52,6 @@ button:hover { border-color: var(--ink); }
 button.primary { height: 44px; padding: 0 22px; border: 0; background: var(--ink); color: var(--bg); }
 button.link { border: 0; background: none; color: var(--muted); height: auto; padding: 4px 6px; }
 button.link:hover { color: var(--ink); }
-ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-li { display: flex; align-items: center; gap: 6px; }
-button.server { flex: 1; text-align: left; border-radius: 12px; height: 46px; background: var(--surface); border-color: transparent; }
-button.server.current { border-color: var(--accent); }
 .notice { padding: 12px 14px; border-radius: 12px; background: var(--surface); font-size: 14px; }
 .notice.error { color: var(--danger); }
 .cert { margin-top: 12px; padding: 14px; border-radius: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
@@ -67,3 +63,17 @@ button.server.current { border-color: var(--accent); }
 .grid input { flex: none; height: 38px; padding: 0 12px; border-radius: 10px; font-family: Consolas, ui-monospace, monospace; font-size: 13px; }
 .actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 footer { text-align: center; font-size: 12px; }
+/* the saved server: one large tile */
+.saved { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+button.tile {
+  width: 100%; height: auto; padding: 28px 20px 22px; border-radius: 20px; border: 2px solid transparent;
+  background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 6px;
+  transition: border-color 0.15s, transform 0.15s;
+}
+button.tile:hover { border-color: var(--ink); transform: translateY(-1px); }
+button.tile.current { border-color: var(--accent); }
+button.tile svg { color: var(--ink); margin-bottom: 6px; }
+.tile-name { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; word-break: break-all; }
+.tile-origin { color: var(--muted); }
+.tile-go { margin-top: 8px; font-size: 13px; color: var(--accent); }
+.tile-actions { display: flex; gap: 14px; }

@@ -13,7 +13,7 @@ export interface Shortcuts {
 }
 
 export interface Settings {
-  servers: string[] // origins, the one that answered last first ("http://192.168.0.10:8000")
+  servers: string[] // the one server's origin ("http://192.168.0.10:8000"); a list for older settings files
   bounds: { x?: number; y?: number; width: number; height: number; maximized: boolean }
   closeToTray: boolean // the window's X hides it; the music plays on (tray → quit to stop)
   trayHintShown: boolean // the "still playing in the tray" notice, once
@@ -44,7 +44,7 @@ export function settings(): Settings {
   if (cache) return cache
   try {
     const saved = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings>
-    cache = { ...DEFAULTS, ...saved, shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
+    cache = { ...DEFAULTS, ...saved, servers: (saved.servers ?? []).slice(0, 1), shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
   } catch {
     cache = structuredClone(DEFAULTS)
   }

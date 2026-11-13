@@ -73,7 +73,7 @@ export async function firstReachable(): Promise<Probe | null> {
 
 /** Puts `origin` first in the list (the one used last is tried first next time). */
 export function remember(origin: string) {
-  update({ servers: [origin, ...settings().servers.filter((s) => s !== origin)] })
+  update({ servers: [origin] }) // one server: a new address replaces the old one
 }
 
 export function forget(origin: string) {
