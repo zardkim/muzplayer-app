@@ -23,6 +23,13 @@ if (location.protocol === 'file:') {
     version: (process.argv.find((a) => a.startsWith('--muz-version=')) ?? '').slice('--muz-version='.length),
     /** What plays now (the tray's tooltip and menu, the taskbar's progress). */
     state: (s: { title: string; artist: string; playing: boolean; position: number; duration: number }) => ipcRenderer.send('muz:state', s),
+    /** Downloads the installer at this address (the server's latest release), installs it and
+     *  restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0. */
+    update: (url: string) => ipcRenderer.invoke('muz:update', url),
+    onUpdateProgress: (handler: (fraction: number) => void) => {
+      ipcRenderer.removeAllListeners('muz:update-progress')
+      ipcRenderer.on('muz:update-progress', (_e, f: number) => handler(f))
+    },
     /** Commands from the tray and the global shortcuts. */
     onCommand: (handler: (cmd: Command) => void) => {
       ipcRenderer.removeAllListeners('muz:command')

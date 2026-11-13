@@ -1,5 +1,9 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, shell, Tray, type IpcMainInvokeEvent } from 'electron'
+import { spawn } from 'node:child_process'
+import { createWriteStream } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { once } from 'node:events'
 import { atLeast, appSession, firstReachable, forget, MIN_SERVER, PARTITION, probe, remember, setupCertificates, trustCertificate, type Probe } from './server'
 import { DEFAULT_SHORTCUTS, normalizeServer, settings, update, type Shortcuts } from './settings'
 
@@ -223,6 +227,63 @@ function buildMenu() {
   )
 }
 
+// ---- update (the server's settings page: "update now") ----
+// The installer the server names (the latest release on its Gitea) is downloaded into the temp
+// folder, the progress shown in the page, then run silently (/S: installs over this one, per user)
+// with --updated (waits for this one to quit) and --force-run (starts the new version), and this one quits so its files can be replaced.
+let updating = false
+const INSTALLER = /\/releases\/download\/[^/]+\/[^/]+\.exe$/i
+
+async function installUpdate(e: IpcMainInvokeEvent, url: string): Promise<{ ok: boolean; error?: string }> {
+  if (e.sender !== win?.webContents) return { ok: false, error: 'forbidden' }
+  if (process.platform !== 'win32') return { ok: false, error: 'not_windows' }
+  if (updating) return { ok: false, error: 'busy' }
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return { ok: false, error: 'bad_url' }
+  }
+  if (!['https:', 'http:'].includes(u.protocol) || !INSTALLER.test(u.pathname)) return { ok: false, error: 'bad_url' }
+  updating = true
+  const file = join(app.getPath('temp'), `muzplayer-update-${Date.now()}.exe`)
+  try {
+    const res = await net.fetch(u.href, { redirect: 'follow' })
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+    const total = Number(res.headers.get('content-length')) || 0
+    const out = createWriteStream(file)
+    const reader = res.body.getReader()
+    let got = 0
+    let told = 0
+    let head: Uint8Array | null = null
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      head ??= value
+      got += value.length
+      if (!out.write(value)) await once(out, 'drain')
+      if (total && Date.now() - told > 250) {
+        told = Date.now()
+        e.sender.send('muz:update-progress', got / total)
+      }
+    }
+    await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())))
+    if ((total && got !== total) || !head || head[0] !== 0x4d || head[1] !== 0x5a) throw new Error('not a whole installer') // "MZ": a Windows program
+    e.sender.send('muz:update-progress', 1)
+    spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
+    setTimeout(() => {
+      quitting = true
+      app.quit()
+    }, 800)
+    return { ok: true }
+  } catch (err) {
+    console.warn('update failed:', err)
+    updating = false
+    await unlink(file).catch(() => {})
+    return { ok: false, error: 'download' }
+  }
+}
+
 // ---- IPC ----
 function ipc() {
   // the connection screen
@@ -252,6 +313,7 @@ function ipc() {
     refreshTray()
     return { failed: change.shortcuts ? registerShortcuts(settings().shortcuts) : [] }
   })
+  ipcMain.handle('muz:update', installUpdate)
   // the web app (src/native.ts on the server) tells what plays
   ipcMain.on('muz:state', (e, s: PlayerState) => {
     if (e.sender !== win?.webContents) return
