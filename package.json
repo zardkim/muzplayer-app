@@ -1,7 +1,7 @@
 {
   "name": "muzplayer-windows",
   "productName": "muzplayer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "muzplayer for Windows: a client for your muzplayer server",
   "author": "nuricom",
   "license": "UNLICENSED",
