@@ -142,6 +142,17 @@ function trayIcon() {
   return img
 }
 
+/** A Mac: an SF Symbol before a menu item (play.fill, forward.fill…); Windows: none. */
+const symbol = (name: string): { icon?: Electron.NativeImage } => {
+  if (!isMac) return {}
+  try {
+    const icon = nativeImage.createMenuSymbol(name)
+    return icon.isEmpty() ? {} : { icon }
+  } catch {
+    return {} // an older macOS without this symbol
+  }
+}
+
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 function refreshTray() {
@@ -153,19 +164,19 @@ function refreshTray() {
   const canPlay = !!server
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: song || 'muzplayer', enabled: false },
+      { label: song || 'muzplayer', enabled: false, ...symbol('music.note') },
       { type: 'separator' },
-      { label: state?.playing ? '일시정지' : '재생', enabled: canPlay, click: () => send('toggle') },
-      { label: '다음 곡', enabled: canPlay, click: () => send('next') },
-      { label: '이전 곡', enabled: canPlay, click: () => send('prev') },
+      { label: state?.playing ? '일시정지' : '재생', enabled: canPlay, click: () => send('toggle'), ...symbol(state?.playing ? 'pause.fill' : 'play.fill') },
+      { label: '다음 곡', enabled: canPlay, click: () => send('next'), ...symbol('forward.fill') },
+      { label: '이전 곡', enabled: canPlay, click: () => send('prev'), ...symbol('backward.fill') },
       { type: 'separator' },
-      { label: '열기', click: focusWindow },
-      { label: '미니 플레이어', type: 'checkbox', checked: !!mini, enabled: canPlay, click: toggleMini },
-      { label: '서버 바꾸기…', click: () => (focusWindow(), showConnect('change')) },
+      { label: '열기', click: focusWindow, ...symbol('macwindow') },
+      { label: '미니 플레이어', type: 'checkbox', checked: !!mini, enabled: canPlay, click: toggleMini, ...symbol('pip') },
+      { label: '서버 바꾸기…', click: () => (focusWindow(), showConnect('change')), ...symbol('server.rack') },
       ...(isMac ? [] : ([{ label: '창을 닫으면 트레이로', type: 'checkbox', checked: settings().closeToTray, click: (i) => update({ closeToTray: i.checked }) }] as MenuItemConstructorOptions[])),
-      { label: '로그인할 때 열기', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => setLoginItem(i.checked) },
+      { label: '로그인할 때 열기', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => setLoginItem(i.checked), ...symbol('person.crop.circle') },
       { type: 'separator' },
-      { label: '종료', click: () => ((quitting = true), app.quit()) },
+      { label: '종료', click: () => ((quitting = true), app.quit()), ...symbol('power') },
     ]),
   )
 }
