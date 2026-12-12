@@ -1,95 +1,116 @@
-# muzplayer for Windows (and macOS)
+# muzplayer 앱 (Windows · Mac)
 
-NAS에서 돌아가는 [muzplayer](https://gitea.nurilab.pe.kr/nuricom/muzplayer) 서버에 접속하는 Windows 클라이언트 앱(Electron).
-창 안에는 서버의 웹 앱을 그대로 띄우고, 브라우저로는 안 되는 Windows 기능을 더한다.
+[muzplayer](https://github.com/zardkim/muzplayer)는 NAS에 두는 셀프호스팅 음악 플레이어입니다. 이 앱은 그 서버에 접속하는 **Windows·Mac용 데스크톱 앱**입니다. 창 안에는 서버의 웹 화면을 그대로 띄우고, 브라우저로는 안 되는 기능을 더합니다.
 
-- **트레이:** 창을 닫아도 트레이에서 계속 재생. 트레이 메뉴(재생·일시정지·다음·이전·열기·서버 바꾸기·종료), 툴팁에 지금 곡
-- **전역 단축키:** 다른 프로그램을 쓰는 중에도 Ctrl+Alt+Space(재생/일시정지), Ctrl+Alt+→/←(다음/이전). 연결 화면에서 바꾸거나 끔
-- **미디어 키·Windows 미디어 카드:** 키보드의 ⏯ ⏭ ⏮, 작업 표시줄의 미디어 카드
-- **작업 표시줄 진행 막대:** 지금 곡의 재생 위치
-- **서버:** 하나만 등록. 등록되면 연결 화면에 큰 서버 타일로 보이고 누르면 접속(바꾸기·삭제는 그 아래). NAS가 직접 만든 https 인증서는 확인 후 그 인증서만 신뢰
-- **한 번만 실행:** 두 번 열면 기존 창이 앞으로
-- **업데이트:** 서버 설정 → 홈 화면에 추가의 '지금 업데이트'를 누르면 최신 설치 파일을 받아 조용히 설치(`/S --updated --force-run`)하고 새 버전으로 다시 열림. 0.3.0부터(그 전 버전은 한 번 직접 설치). 맥은 0.5.0부터 같은 버튼으로 zip을 받아 바꿔 넣음
-- **미니 플레이어:** 늘 위에 떠 있는 작은 창(커버·곡·⏮ ⏯ ⏭). 트레이 메뉴나 Ctrl+Alt+M. 커버는 서버 0.84 이상 (0.4.0)
-- **로그인할 때 열기:** 트레이 메뉴. 켜면 트레이로만 열림 (0.4.0)
-- 로그인·다운로드는 앱 전용으로 보관(PC의 크롬·엣지와 따로)
+> English: a desktop client (Electron) for a [muzplayer](https://github.com/zardkim/muzplayer) server — tray / menu bar, global shortcuts, a mini player with lyrics, keeps playing with the window closed. Download from [Releases](https://github.com/zardkim/muzplayer-app/releases).
 
-서버는 0.16.1 이상이어야 트레이·단축키가 재생을 조작한다(서버 웹 앱의 `src/native.ts`). 그 아래 버전에서도 창에서 쓰는 것은 그대로 된다.
+## 기능
+
+| | |
+|---|---|
+| **창을 닫아도 재생** | Windows는 트레이, Mac은 메뉴 막대에서 계속 재생합니다. 메뉴에서 재생·일시정지·다음·이전을 하고, 지금 곡이 보입니다(맥은 아이콘 옆에 곡 이름) |
+| **전역 단축키** | 다른 프로그램을 쓰는 중에도 조작합니다. 설정에서 바꾸거나 끌 수 있습니다 |
+| **미니 플레이어** | 늘 다른 창 위에 떠 있는 작은 창(커버·곡·⏮ ⏯ ⏭)입니다. 지금 부르는 가사 줄과 다음 줄을 보여 주고, 테마 색을 따릅니다 |
+| **미디어 키** | 키보드의 ⏯ ⏭ ⏮, Windows 미디어 카드, 맥 제어 센터의 "지금 재생 중" |
+| **로그인할 때 열기** | 컴퓨터를 켜면 창 없이 트레이·메뉴 막대에만 뜹니다 |
+| **앱 안에서 업데이트** | 서버의 설정 → 홈 화면에 추가에서 **지금 업데이트**를 누르면 새 버전을 받아 바꿔 넣고 다시 엽니다 |
+| **서버 하나** | 처음에 서버 주소(예: `192.168.0.10:18150`, `https://music.example.com`)를 넣습니다. NAS가 직접 만든 https 인증서는 확인 후 그 인증서만 신뢰합니다 |
+
+단축키 기본값:
+
+| | Windows | Mac |
+|---|---|---|
+| 재생 / 일시정지 | Ctrl+Alt+Space | ⌃⌥⌘Space |
+| 다음 곡 / 이전 곡 | Ctrl+Alt+→ / ← | ⌃⌥⌘→ / ← |
+| 미니 플레이어 | Ctrl+Alt+M | ⌃⌥⌘M |
+
+맥은 ⌃⌥Space가 입력 소스(한/영) 전환이라 ⌘을 더했습니다.
 
 ## 설치
 
-릴리스의 `muzplayer-<버전>-x64.exe`를 받아 실행한다(관리자 권한 불필요, 사용자 폴더에 설치).
-코드 서명을 하지 않아 처음 실행할 때 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누른다.
-설치하지 않고 쓰려면 `muzplayer-<버전>-x64.zip`을 풀어 `muzplayer.exe`를 실행한다.
+[Releases](https://github.com/zardkim/muzplayer-app/releases)에서 받습니다.
 
-설정 파일: `%APPDATA%\muzplayer\settings.json`
+### Windows
 
-### 맥
+- `muzplayer-<버전>-x64.exe`를 실행합니다(관리자 권한 불필요, 사용자 폴더에 설치).
+- 코드 서명을 하지 않아서 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누릅니다.
+- 설치하지 않고 쓰려면 `muzplayer-<버전>-x64.zip`을 풀어 `muzplayer.exe`를 실행합니다.
 
-릴리스의 `muzplayer-<버전>-mac-x64.zip`(인텔) 또는 `-mac-arm64.zip`(M 칩)을 받아 풀고, `muzplayer.app`을 응용 프로그램 폴더로 옮긴다.
-**처음 실행하기 전에** 터미널에서 한 번 실행한다. 서명하지 않은 개인용 앱이라, 하지 않으면 "손상되었습니다"라며 열리지 않는다.
+### Mac
 
-```bash
-xattr -cr /Applications/muzplayer.app                      # 인터넷에서 받은 표시 지우기
-codesign --force --deep -s - /Applications/muzplayer.app   # M 칩 맥만: 이 맥에서 서명
-```
+1. 내 맥에 맞는 zip을 받습니다. 애플 메뉴 → 이 Mac에 관하여에서 확인합니다.
+   - 인텔 맥: `muzplayer-<버전>-mac-x64.zip`
+   - M 칩 맥(Apple M…): `muzplayer-<버전>-mac-arm64.zip`
+2. zip을 풀고 `muzplayer.app`을 **응용 프로그램** 폴더로 옮깁니다.
+3. **처음 실행하기 전에** 터미널에서 한 번 실행합니다. 서명하지 않은 개인용 앱이라, 하지 않으면 "손상되었습니다"라며 열리지 않습니다.
 
-그 다음 버전부터는 서버의 설정 → 홈 화면에 추가 → **지금 업데이트**로 앱이 직접 받아 바꿔 넣고 다시 연다(0.5.0부터).
-앱이 zip을 풀고, 받은 표시를 지우고, 이 맥에서 서명한 뒤 `muzplayer.app`을 바꾼다. 기록은 `~/Library/Logs/muzplayer-update.log`에 남는다.
-응용 프로그램 폴더에 쓸 수 없거나, 위 명령 없이 다운로드 폴더에서 바로 연 경우에는 앱이 업데이트하지 않는다.
+   ```bash
+   xattr -cr /Applications/muzplayer.app                      # 인터넷에서 받은 표시 지우기
+   codesign --force --deep -s - /Applications/muzplayer.app   # M 칩 맥만: 이 맥에서 서명
+   ```
 
-설정 파일: `~/Library/Application Support/muzplayer/settings.json`
+4. 앱을 열고 서버 주소를 넣습니다.
+
+그 다음 버전부터는 앱 안의 **지금 업데이트**로 받습니다. 이때는 3의 명령도 앱이 알아서 합니다.
+
+### 필요한 서버 버전
+
+| 기능 | muzplayer 서버 |
+|---|---|
+| 트레이·단축키로 재생 조작 | 0.16.1 이상 |
+| 앱 안에서 업데이트 (Windows) | 0.67.3 이상 |
+| 미니 플레이어 커버 | 0.84.0 이상 |
+| 앱 안에서 업데이트 (Mac) | 0.85.0 이상 |
+| 미니 플레이어 가사·테마 색, 플레이어 바의 미니 플레이어 버튼 | 0.85.1 이상 |
+
+그보다 오래된 서버에서도 창에서 쓰는 것은 그대로 됩니다.
+
+설정 파일:
+- Windows: `%APPDATA%\muzplayer\settings.json`
+- Mac: `~/Library/Application Support/muzplayer/settings.json`
 
 ## 개발
 
+Electron + TypeScript입니다.
+
 ```bash
-npm install
+npm ci
 npm run typecheck
-npm run build          # dist/ (main, preload, 연결 화면)
-npm start              # 이 PC(리눅스·Windows)에서 실행
+npm run build          # dist/ (main, preload, 연결 화면, 미니 플레이어)
+npm start              # 이 컴퓨터에서 실행 (Windows·Mac·Linux)
 ```
 
-### macOS (0.4.0부터)
+### 설치 파일 만들기
 
-같은 코드가 맥에서도 돈다. 차이는 다음과 같다.
-- 트레이 대신 메뉴 막대 아이콘(템플릿 이미지, 재생 중에는 곡 이름)
-- 창을 닫으면 늘 숨김(⌘Q로 종료, Dock 아이콘으로 다시 열기)
-- 앱·편집 메뉴(⌘C·⌘V)
-- 단축키 기본값 ⌃⌥⌘Space / → / ← / M (⌃⌥Space는 입력 소스 전환)
-
-릴리즈에 올리는 맥용 zip은 리눅스에서 만든다. 인텔과 M 칩용 두 개이며, 리눅스에서는 서명할 수 없어 서명이 없다.
+리눅스에서 wine이 든 electron-builder 이미지로 Windows와 Mac용을 함께 만듭니다. 결과는 `release/`에 생깁니다.
 
 ```bash
 docker run --rm -v "$PWD":/project -w /project electronuserland/builder:wine \
-  bash -c "npm ci && npm run dist:mac-zip"
+  bash -c "npm ci && npm run dist && npm run dist:mac-zip"
 ```
 
-받은 사람은 `xattr -cr`을 실행하고, M 칩 맥이면 `codesign --force --deep -s -`도 한 번 실행한다(muzplayer 위키 macOS).
-맥에서 직접 빌드하면(`npm ci && npm run dist:mac`) ad-hoc 서명까지 되어 바로 열린다.
+- `npm run dist`: Windows 설치 파일(NSIS)과 zip
+- `npm run dist:mac-zip`: Mac zip(인텔·M 칩). 리눅스에서는 서명할 수 없어서 서명 없이 만듭니다
+- 맥에서 직접 빌드하면(`npm run dist:mac`) 인증서 없이 ad-hoc 서명까지 되어, 그 맥에서는 바로 열립니다
 
-그 맥에서 빌드한 앱은 바로 열린다. 다른 맥에서 받은 zip이 막히면 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기(또는 `xattr -dr com.apple.quarantine muzplayer.app`). 설정 파일: `~/Library/Application Support/muzplayer/settings.json`.
-사용법은 muzplayer 위키의 macOS 페이지에 있다.
-
-### Windows 설치 파일 만들기 (리눅스에서)
-
-wine이 든 electron-builder 이미지로 만든다. 결과는 `release/`.
-
-```bash
-docker run --rm -v "$PWD":/project -w /project electronuserland/builder:wine \
-  bash -c "npm ci && npm run dist"
-```
-
-## 구조
+### 구조
 
 | 파일 | 하는 일 |
 |---|---|
-| `src/main/main.ts` | 창·트레이(맥: 메뉴 막대)·단축키·메뉴·미니 플레이어·로그인 항목·이동 제한·IPC |
+| `src/main/main.ts` | 창, 트레이(맥: 메뉴 막대), 단축키, 메뉴, 미니 플레이어, 로그인 항목, 업데이트, 이동 제한, IPC |
 | `src/main/server.ts` | 서버 연결 확인, 인증서 신뢰, 앱 전용 세션(`persist:muzplayer`) |
-| `src/main/settings.ts` | 설정 저장(서버 목록, 창 위치, 단축키…) |
+| `src/main/settings.ts` | 설정 저장(서버, 창 위치, 단축키…) |
 | `src/preload/preload.ts` | 서버 페이지에 `window.muzNative`, 연결 화면에 `window.muzConnect`, 미니 플레이어에 `window.muzMini` |
-| `src/renderer/mini.html` | 미니 플레이어(커버·곡·⏮ ⏯ ⏭) |
-| `src/renderer/connect.html` | 서버 주소·인증서·트레이·단축키 설정 화면 |
+| `src/renderer/connect.html` | 서버 주소·인증서·창·단축키 설정 화면 |
+| `src/renderer/mini.html` | 미니 플레이어(커버·곡·⏮ ⏯ ⏭·가사) |
 
-보안: `contextIsolation`·`sandbox` 켜짐, Node는 페이지에 노출하지 않음. 창은 연결한 서버의 페이지만 열고, 다른 링크(유튜브 등)는 기본 브라우저로 연다.
+서버 쪽 짝은 muzplayer 웹 앱의 `frontend/src/native.ts`입니다. 그곳에서 지금 곡·가사·테마 색을 보내고, 트레이·단축키·미니 플레이어의 명령을 실행합니다.
 
-계획서: muzplayer 저장소의 `docs/windows_app_plan.md`.
+**보안:**
+- `contextIsolation`과 `sandbox`가 켜져 있고, Node는 페이지에 노출하지 않습니다.
+- 창은 연결한 서버의 페이지만 열고, 다른 링크(유튜브 등)는 기본 브라우저로 엽니다.
+- 업데이트는 서버가 알려 준 릴리즈 주소의 설치 파일(`.exe`)이나 이 맥에 맞는 zip만 받습니다.
+
+## 라이선스
+
+[GPL-3.0-or-later](LICENSE). muzplayer와 같습니다. 설치 파일에는 Electron(MIT)과 Chromium의 라이선스 문서가 함께 들어 있습니다.
