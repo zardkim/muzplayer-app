@@ -1,8 +1,8 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, screen, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
-import { createWriteStream } from 'node:fs'
-import { unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { accessSync, constants, createWriteStream } from 'node:fs'
+import { unlink, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { once } from 'node:events'
 import { atLeast, appSession, firstReachable, forget, MIN_SERVER, PARTITION, probe, remember, setupCertificates, trustCertificate, type Probe } from './server'
 import { DEFAULT_SHORTCUTS, normalizeServer, settings, update, type Shortcuts } from './settings'
@@ -307,12 +307,47 @@ function buildMenu() {
 // The installer the server names (the latest release on its Gitea) is downloaded into the temp
 // folder, the progress shown in the page, then run silently (/S: installs over this one, per user)
 // with --updated (waits for this one to quit) and --force-run (starts the new version), and this one quits so its files can be replaced.
+// A Mac (0.5.0): the zip for this Mac's chip; a small script waits for this one to quit, unpacks it
+// (ditto keeps the framework's links), clears the downloaded mark, signs it for this Mac (ad hoc:
+// an M-chip Mac runs nothing unsigned), puts it in place of this muzplayer.app and opens it.
 let updating = false
-const INSTALLER = /\/releases\/download\/[^/]+\/[^/]+\.exe$/i
+const INSTALLER = isMac
+  ? new RegExp(`/releases/download/[^/]+/[^/]+-mac-${process.arch}\\.zip$`, 'i')
+  : /\/releases\/download\/[^/]+\/[^/]+\.exe$/i
+
+/** This muzplayer.app (…/muzplayer.app/Contents/MacOS/muzplayer), if it can be replaced. */
+function macBundle(): string | null {
+  const bundle = resolve(app.getPath('exe'), '..', '..', '..')
+  if (!bundle.endsWith('.app') || bundle.includes('/AppTranslocation/')) return null // run from a quarantined zip: not ours to replace
+  try {
+    accessSync(dirname(bundle), constants.W_OK)
+    return bundle
+  } catch {
+    return null
+  }
+}
+
+const MAC_SWAP = `#!/bin/bash
+# muzplayer's update: $1 the app's pid, $2 the downloaded zip, $3 the muzplayer.app to replace
+exec >>"$HOME/Library/Logs/muzplayer-update.log" 2>&1
+echo "$(date) update $3"
+while kill -0 "$1" 2>/dev/null; do sleep 0.3; done
+tmp=$(mktemp -d) || exit 1
+new="$tmp/muzplayer.app"
+if ditto -x -k "$2" "$tmp" && [ -d "$new" ]; then
+  xattr -cr "$new"
+  codesign --force --deep -s - "$new" || echo "codesign failed"
+  rm -rf "$3.old"
+  if mv "$3" "$3.old" && mv "$new" "$3"; then rm -rf "$3.old"; echo "done"
+  else echo "swap failed"; [ -d "$3" ] || mv "$3.old" "$3"; fi
+else echo "unzip failed"; fi
+rm -rf "$tmp" "$2" "$0"
+open "$3"
+`
 
 async function installUpdate(e: IpcMainInvokeEvent, url: string): Promise<{ ok: boolean; error?: string }> {
   if (e.sender !== win?.webContents) return { ok: false, error: 'forbidden' }
-  if (process.platform !== 'win32') return { ok: false, error: 'not_windows' }
+  if (process.platform !== 'win32' && !isMac) return { ok: false, error: 'not_supported' }
   if (updating) return { ok: false, error: 'busy' }
   let u: URL
   try {
@@ -321,8 +356,10 @@ async function installUpdate(e: IpcMainInvokeEvent, url: string): Promise<{ ok: 
     return { ok: false, error: 'bad_url' }
   }
   if (!['https:', 'http:'].includes(u.protocol) || !INSTALLER.test(u.pathname)) return { ok: false, error: 'bad_url' }
+  const bundle = isMac ? macBundle() : null
+  if (isMac && !bundle) return { ok: false, error: 'not_writable' }
   updating = true
-  const file = join(app.getPath('temp'), `muzplayer-update-${Date.now()}.exe`)
+  const file = join(app.getPath('temp'), `muzplayer-update-${Date.now()}.${isMac ? 'zip' : 'exe'}`)
   try {
     const res = await net.fetch(u.href, { redirect: 'follow' })
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
@@ -344,9 +381,15 @@ async function installUpdate(e: IpcMainInvokeEvent, url: string): Promise<{ ok: 
       }
     }
     await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())))
-    if ((total && got !== total) || !head || head[0] !== 0x4d || head[1] !== 0x5a) throw new Error('not a whole installer') // "MZ": a Windows program
+    // "MZ": a Windows program; "PK": a zip
+    const magic = isMac ? [0x50, 0x4b] : [0x4d, 0x5a]
+    if ((total && got !== total) || !head || head[0] !== magic[0] || head[1] !== magic[1]) throw new Error('not a whole installer')
     e.sender.send('muz:update-progress', 1)
-    spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
+    if (isMac) {
+      const script = join(app.getPath('temp'), `muzplayer-update-${Date.now()}.sh`)
+      await writeFile(script, MAC_SWAP, { mode: 0o700 })
+      spawn('/bin/bash', [script, String(process.pid), file, bundle!], { detached: true, stdio: 'ignore' }).unref()
+    } else spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
     setTimeout(() => {
       quitting = true
       app.quit()

@@ -25,14 +25,16 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
   })
 } else {
   const windows = process.platform === 'win32'
+  const updates = windows || process.platform === 'darwin' // a Mac since 0.5.0
   contextBridge.exposeInMainWorld('muzNative', {
     platform: windows ? 'windows' : process.platform === 'darwin' ? 'mac' : process.platform,
     version: (process.argv.find((a) => a.startsWith('--muz-version=')) ?? '').slice('--muz-version='.length),
+    arch: process.arch, // which Mac zip an update takes
     /** What plays now (the tray's tooltip and menu, the taskbar's progress, the mini player). */
     state: (s: { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string }) => ipcRenderer.send('muz:state', s),
-    // Windows only: downloads the installer at this address (the server's latest release), installs
-    // it and restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0.
-    ...(windows
+    // downloads the installer (a Mac: the zip) at this address (the server's latest release), installs
+    // it and restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0 (a Mac: 0.5.0).
+    ...(updates
       ? {
           update: (url: string) => ipcRenderer.invoke('muz:update', url),
           onUpdateProgress: (handler: (fraction: number) => void) => {
