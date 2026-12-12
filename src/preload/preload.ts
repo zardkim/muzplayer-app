@@ -14,6 +14,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
   contextBridge.exposeInMainWorld('muzLyrics', {
     command: (cmd: 'restore' | 'close' | 'wider' | 'narrower' | 'bigger' | 'smaller' | 'lock' | 'unlock' | 'bottom') => ipcRenderer.send('lyrics:command', cmd),
     menu: () => ipcRenderer.send('lyrics:menu'),
+    resize: (edge: 'left' | 'right' | 'end', dx: number) => ipcRenderer.send('lyrics:resize', edge, dx),
     interactive: (on: boolean) => ipcRenderer.send('lyrics:interactive', on),
     onStyle: (handler: (s: unknown) => void) => ipcRenderer.on('lyrics:style', (_e, s) => handler(s)),
     height: (h: number) => ipcRenderer.send('lyrics:height', h),
@@ -25,7 +26,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
   })
 } else if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
   contextBridge.exposeInMainWorld('muzMini', {
-    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics' | 'minimize') => ipcRenderer.send('mini:command', cmd),
+    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics' | 'minimize' | 'video') => ipcRenderer.send('mini:command', cmd),
     onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
     onLyricsShown: (handler: (lines: number) => void) => ipcRenderer.on('mini:lyricsShown', (_e, lines) => handler(lines)),

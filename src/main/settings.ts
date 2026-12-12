@@ -35,7 +35,7 @@ export interface Settings {
   trayHintShown: boolean // the "still playing in the tray" notice, once
   shortcuts: Shortcuts
   mini: boolean // the mini player was open at quit: open it again
-  miniBounds: { x: number; y: number } | null
+  miniBounds: { x: number; y: number; width?: number; height?: number } | null // its place and the size it was given
   miniLyricsLines: 0 | 2 | 3 // the lyrics window beside the mini player: off, the line sung and the next, or with the one before too
   lyricsBounds: { x: number; y: number; width: number } | null // where the lyrics window was
   minimizeToMini: boolean // Windows: minimizing the player hides it and leaves the mini player (in the taskbar)

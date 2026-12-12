@@ -55,6 +55,12 @@
   .tools #unlock { display: none; background: var(--hl); color: #000; }
   .locked .tools #unlock { display: grid; }
   .locked #lock { display: none; }
+  /* its sides: drag to make it wider or narrower (main.ts keeps it within its limits) */
+  .edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; -webkit-app-region: no-drag; z-index: 2; }
+  .edge.l { left: 0; border-radius: 12px 0 0 12px; }
+  .edge.r { right: 0; border-radius: 0 12px 12px 0; }
+  .box:hover .edge { background: rgba(127, 127, 127, .35); }
+  .locked .edge { display: none; }
 </style>
 </head>
 <body class="panel">
@@ -62,6 +68,8 @@
     <div class="line side" id="prev" hidden></div>
     <div class="line none" id="now">가사가 없습니다</div>
     <div class="line side" id="next"></div>
+    <div class="edge l" data-edge="left" title="끌어서 너비 조절"></div>
+    <div class="edge r" data-edge="right" title="끌어서 너비 조절"></div>
     <div class="tools" id="tools">
       <button data-c="restore" title="미니 플레이어" aria-label="미니 플레이어"><svg viewBox="0 0 12 12"><path d="M2 5V2h3M10 7v3H7M2 2l3.5 3.5M10 10L6.5 6.5"/></svg></button>
       <button data-c="lock" id="lock" title="잠금 (클릭이 뒤로 통과)" aria-label="잠금"><svg viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg></button>
@@ -95,6 +103,25 @@
     ocean: 'linear-gradient(90deg, #4facfe, #7f7fd5 55%, #c471f5)',
     aurora: 'linear-gradient(90deg, #43e97b, #38f9d7 50%, #4facfe)',
     rainbow: 'linear-gradient(90deg, #ff6b6b, #ffd93d 25%, #6bcb77 50%, #4d96ff 75%, #c77dff)',
+  }
+  // dragging a side: how far from where it began (main.ts sizes the window)
+  for (const el of document.querySelectorAll('.edge')) {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      el.setPointerCapture(e.pointerId)
+      const from = e.screenX
+      const move = (m) => api.resize(el.dataset.edge, m.screenX - from)
+      const up = () => {
+        el.removeEventListener('pointermove', move)
+        el.removeEventListener('pointerup', up)
+        el.removeEventListener('pointercancel', up)
+        api.resize('end', 0)
+        setTimeout(fit, 30)
+      }
+      el.addEventListener('pointermove', move)
+      el.addEventListener('pointerup', up)
+      el.addEventListener('pointercancel', up)
+    })
   }
   let lines = 2
   let last = null
