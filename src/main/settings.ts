@@ -21,7 +21,7 @@ export interface Settings {
   shortcuts: Shortcuts
   mini: boolean // the mini player was open at quit: open it again
   miniBounds: { x: number; y: number } | null
-  miniLyrics: boolean // the mini player shows the line being sung under it
+  miniLyricsLines: 0 | 2 | 3 // the mini player's lyrics under it: off, the line sung and the next, or with the one before too
   trustedCerts: Record<string, string> // host -> certificate fingerprint the user trusted (self-signed LAN https)
 }
 
@@ -39,7 +39,7 @@ const DEFAULTS: Settings = {
   shortcuts: DEFAULT_SHORTCUTS,
   mini: false,
   miniBounds: null,
-  miniLyrics: true,
+  miniLyricsLines: 2,
   trustedCerts: {},
 }
 
@@ -49,7 +49,11 @@ let cache: Settings | null = null
 export function settings(): Settings {
   if (cache) return cache
   try {
-    const saved = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings>
+    const saved = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings> & { miniLyrics?: boolean }
+    // 0.6.0 kept lyrics on or off
+    if (saved.miniLyricsLines === undefined && saved.miniLyrics === false) saved.miniLyricsLines = 0
+    if (![0, 2, 3].includes(saved.miniLyricsLines as number)) delete saved.miniLyricsLines
+    delete saved.miniLyrics
     cache = { ...DEFAULTS, ...saved, servers: (saved.servers ?? []).slice(0, 1), shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
   } catch {
     cache = structuredClone(DEFAULTS)

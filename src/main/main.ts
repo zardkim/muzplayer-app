@@ -25,7 +25,7 @@ let mini: BrowserWindow | null = null
 let tray: Tray | null = null
 let server: Probe | null = null // the server the window shows
 let state: PlayerState | null = null // what the web app last told us (src/native.ts on the server)
-type Lyric = { now: string; next: string; synced: boolean } | null
+type Lyric = { prev: string; now: string; next: string; synced: boolean } | null
 let lyric: Lyric = null // the line being sung and the next (server 0.85.1 and later)
 let colors: Record<string, string> | null = null // the page's theme, for the mini player
 let quitting = false
@@ -204,12 +204,16 @@ function onScreen(p: { x: number; y: number } | null) {
 }
 
 // the bar (cover, title, buttons), and the lyrics' two lines under it when shown
-const miniHeight = () => (settings().miniLyrics ? 148 : 92)
-function toggleMiniLyrics() {
-  update({ miniLyrics: !settings().miniLyrics })
+// (mini.html's sizes: the bar 92px; the lyrics box 2 lines 80px, 3 lines 104px, with its margin)
+const MINI_HEIGHTS = { 0: 92, 2: 172, 3: 196 } as const
+const miniHeight = () => MINI_HEIGHTS[settings().miniLyricsLines] ?? 172
+/** The lyrics button: 2 lines → 3 lines → off → 2 lines. */
+function cycleMiniLyrics() {
+  const lines = ({ 2: 3, 3: 0, 0: 2 } as const)[settings().miniLyricsLines] ?? 2
+  update({ miniLyricsLines: lines })
   if (!mini) return
   mini.setBounds({ ...mini.getBounds(), height: miniHeight() })
-  mini.webContents.send('mini:lyricsShown', settings().miniLyrics)
+  mini.webContents.send('mini:lyricsShown', lines)
 }
 
 function toggleMini() {
@@ -235,7 +239,7 @@ function toggleMini() {
   void mini.loadFile(join(RENDERER, 'mini.html'))
   mini.webContents.on('did-finish-load', () => {
     mini?.webContents.send('mini:theme', colors)
-    mini?.webContents.send('mini:lyricsShown', settings().miniLyrics)
+    mini?.webContents.send('mini:lyricsShown', settings().miniLyricsLines)
     mini?.webContents.send('mini:lyric', lyric)
     mini?.webContents.send('mini:state', state)
   })
@@ -467,12 +471,12 @@ function ipc() {
     if (cmd === 'toggle' || cmd === 'next' || cmd === 'prev') send(cmd)
     else if (cmd === 'open') focusWindow()
     else if (cmd === 'close') mini?.close()
-    else if (cmd === 'lyrics') toggleMiniLyrics()
+    else if (cmd === 'lyrics') cycleMiniLyrics()
   })
   // the page's lyrics line and theme colours (the mini player shows them), and its mini player button
   ipcMain.on('muz:lyric', (e, l: Lyric) => {
     if (e.sender !== win?.webContents) return
-    lyric = l && typeof l === 'object' ? { now: String(l.now ?? ''), next: String(l.next ?? ''), synced: !!l.synced } : null
+    lyric = l && typeof l === 'object' ? { prev: String(l.prev ?? ''), now: String(l.now ?? ''), next: String(l.next ?? ''), synced: !!l.synced } : null
     mini?.webContents.send('mini:lyric', lyric)
   })
   ipcMain.on('muz:theme', (e, c: Record<string, string>) => {

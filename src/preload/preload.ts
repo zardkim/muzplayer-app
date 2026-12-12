@@ -14,7 +14,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
     command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics') => ipcRenderer.send('mini:command', cmd),
     onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
-    onLyricsShown: (handler: (on: boolean) => void) => ipcRenderer.on('mini:lyricsShown', (_e, on) => handler(on)),
+    onLyricsShown: (handler: (lines: number) => void) => ipcRenderer.on('mini:lyricsShown', (_e, lines) => handler(lines)),
     onTheme: (handler: (c: Record<string, string> | null) => void) => ipcRenderer.on('mini:theme', (_e, c) => handler(c)),
   })
 } else if (location.protocol === 'file:') {
@@ -36,7 +36,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
     /** What plays now (the tray's tooltip and menu, the taskbar's progress, the mini player). */
     state: (s: { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string }) => ipcRenderer.send('muz:state', s),
     /** Since 0.6.0: the mini player's lyrics and colours, and opening it from the page. */
-    lyric: (l: { now: string; next: string; synced: boolean } | null) => ipcRenderer.send('muz:lyric', l),
+    lyric: (l: { prev?: string; now: string; next: string; synced: boolean } | null) => ipcRenderer.send('muz:lyric', l),
     theme: (colors: Record<string, string>) => ipcRenderer.send('muz:theme', colors),
     toggleMini: () => ipcRenderer.send('muz:mini'),
     // downloads the installer (a Mac: the zip) at this address (the server's latest release), installs
