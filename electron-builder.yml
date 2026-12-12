@@ -1,4 +1,5 @@
-# Windows installer (NSIS, per user: no administrator rights) and a portable zip.
+# Windows installer (NSIS, per user: no administrator rights) and a portable zip;
+# a Mac: the app in a zip (built on a Mac: npm run dist:mac), ad-hoc signed (personal use).
 appId: kr.nurilab.muzplayer
 productName: muzplayer
 copyright: nuricom
@@ -28,4 +29,13 @@ nsis:
   uninstallerIcon: build/icon.ico
   language: "1042"
   deleteAppDataOnUninstall: false
+mac:
+  icon: build/icon-512.png
+  category: public.app-category.music
+  target:
+    - target: zip # release/mac*/muzplayer.app too; the Mac's own architecture
+  # ad-hoc signed (no certificate): an M-chip Mac won't start an unsigned bundle; personal use
+  identity: "-"
+  hardenedRuntime: false # ad-hoc + hardened runtime would reject Electron's own frameworks
+  artifactName: muzplayer-${version}-mac-${arch}.${ext}
 publish: null

@@ -1,8 +1,8 @@
 {
   "name": "muzplayer-windows",
   "productName": "muzplayer",
-  "version": "0.3.2",
-  "description": "muzplayer for Windows: a client for your muzplayer server",
+  "version": "0.4.0",
+  "description": "muzplayer for Windows and macOS: a client for your muzplayer server",
   "author": "nuricom",
   "license": "UNLICENSED",
   "private": true,
@@ -12,7 +12,8 @@
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dist": "npm run build && electron-builder --win --x64",
-    "dist:dir": "npm run build && electron-builder --win --x64 --dir"
+    "dist:dir": "npm run build && electron-builder --win --x64 --dir",
+    "dist:mac": "npm run build && electron-builder --mac"
   },
   "devDependencies": {
     "@types/node": "22.19.1",

@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-// What the app remembers, in %APPDATA%\muzplayer\settings.json: the servers (tried in order), the
+// What the app remembers, in %APPDATA%\muzplayer\settings.json (a Mac: ~/Library/Application Support/muzplayer): the servers (tried in order), the
 // window, the shortcuts and a few choices. Written whole on each change (a small file).
 
 export interface Shortcuts {
@@ -10,6 +10,7 @@ export interface Shortcuts {
   toggle: string
   next: string
   prev: string
+  mini: string // the mini player, on and off
 }
 
 export interface Settings {
@@ -18,15 +19,16 @@ export interface Settings {
   closeToTray: boolean // the window's X hides it; the music plays on (tray → quit to stop)
   trayHintShown: boolean // the "still playing in the tray" notice, once
   shortcuts: Shortcuts
+  mini: boolean // the mini player was open at quit: open it again
+  miniBounds: { x: number; y: number } | null
   trustedCerts: Record<string, string> // host -> certificate fingerprint the user trusted (self-signed LAN https)
 }
 
-export const DEFAULT_SHORTCUTS: Shortcuts = {
-  enabled: true,
-  toggle: 'Ctrl+Alt+Space',
-  next: 'Ctrl+Alt+Right',
-  prev: 'Ctrl+Alt+Left',
-}
+// On a Mac ⌃⌥Space switches the input source (한/영) and ⌘⌥←/→ switch browser tabs: ⌃⌥⌘ there
+export const DEFAULT_SHORTCUTS: Shortcuts =
+  process.platform === 'darwin'
+    ? { enabled: true, toggle: 'Ctrl+Alt+Cmd+Space', next: 'Ctrl+Alt+Cmd+Right', prev: 'Ctrl+Alt+Cmd+Left', mini: 'Ctrl+Alt+Cmd+M' }
+    : { enabled: true, toggle: 'Ctrl+Alt+Space', next: 'Ctrl+Alt+Right', prev: 'Ctrl+Alt+Left', mini: 'Ctrl+Alt+M' }
 
 const DEFAULTS: Settings = {
   servers: [],
@@ -34,6 +36,8 @@ const DEFAULTS: Settings = {
   closeToTray: true,
   trayHintShown: false,
   shortcuts: DEFAULT_SHORTCUTS,
+  mini: false,
+  miniBounds: null,
   trustedCerts: {},
 }
 

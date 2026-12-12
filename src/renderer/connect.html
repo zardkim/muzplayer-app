@@ -50,14 +50,15 @@
 
   <section>
     <h2>창과 단축키</h2>
-    <label class="row"><input id="closeToTray" type="checkbox" /> 창을 닫으면 트레이로 숨기고 계속 재생</label>
+    <label class="row" id="closeToTrayRow"><input id="closeToTray" type="checkbox" /> 창을 닫으면 트레이로 숨기고 계속 재생</label>
     <label class="row"><input id="scEnabled" type="checkbox" /> 전역 단축키 사용 (다른 프로그램을 쓰는 중에도)</label>
     <div class="grid">
       <label>재생 / 일시정지<input id="scToggle" type="text" spellcheck="false" /></label>
       <label>다음 곡<input id="scNext" type="text" spellcheck="false" /></label>
       <label>이전 곡<input id="scPrev" type="text" spellcheck="false" /></label>
+      <label>미니 플레이어<input id="scMini" type="text" spellcheck="false" /></label>
     </div>
-    <p class="hint">형식: <span class="mono">Ctrl+Alt+Space</span>, <span class="mono">Ctrl+Shift+P</span>. 키보드의 미디어 키(⏯ ⏭ ⏮)는 따로 설정하지 않아도 됩니다.</p>
+    <p class="hint">형식: <span class="mono" id="scExample">Ctrl+Alt+Space</span>, <span class="mono">Ctrl+Shift+P</span><span id="macKeys" hidden> (Mac: Ctrl ⌃, Alt ⌥, Cmd ⌘)</span>. 키보드의 미디어 키(⏯ ⏭ ⏮)는 따로 설정하지 않아도 됩니다.</p>
     <div class="actions">
       <button type="button" id="save">저장</button>
       <button type="button" id="reset" class="link">기본값으로</button>
@@ -147,12 +148,18 @@ async function load() {
   $('scToggle').value = s.shortcuts.toggle
   $('scNext').value = s.shortcuts.next
   $('scPrev').value = s.shortcuts.prev
+  $('scMini').value = s.shortcuts.mini || ''
   $('reset').onclick = () => {
     $('scToggle').value = s.defaults.toggle
     $('scNext').value = s.defaults.next
     $('scPrev').value = s.defaults.prev
+    $('scMini').value = s.defaults.mini
   }
-  $('footer').textContent = `muzplayer for Windows ${s.version}`
+  const mac = s.platform === 'mac'
+  $('closeToTrayRow').hidden = mac // a Mac: closing the window always hides it (the menu bar icon stays)
+  $('macKeys').hidden = !mac
+  $('scExample').textContent = s.defaults.toggle
+  $('footer').textContent = `muzplayer for ${mac ? 'Mac' : 'Windows'} ${s.version}`
 }
 
 $('add').onsubmit = (e) => {
@@ -167,7 +174,7 @@ $('trust').onclick = async () => {
 $('save').onclick = async () => {
   const r = await api.saveSettings({
     closeToTray: $('closeToTray').checked,
-    shortcuts: { enabled: $('scEnabled').checked, toggle: $('scToggle').value.trim(), next: $('scNext').value.trim(), prev: $('scPrev').value.trim() },
+    shortcuts: { enabled: $('scEnabled').checked, toggle: $('scToggle').value.trim(), next: $('scNext').value.trim(), prev: $('scPrev').value.trim(), mini: $('scMini').value.trim() },
   })
   $('saved').textContent = r.failed.length ? `다른 프로그램이 쓰는 단축키: ${r.failed.join(', ')}` : '저장했습니다.'
 }

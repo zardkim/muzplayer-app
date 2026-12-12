@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, shell, Tray, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, screen, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 import { unlink } from 'node:fs/promises'
@@ -7,21 +7,27 @@ import { once } from 'node:events'
 import { atLeast, appSession, firstReachable, forget, MIN_SERVER, PARTITION, probe, remember, setupCertificates, trustCertificate, type Probe } from './server'
 import { DEFAULT_SHORTCUTS, normalizeServer, settings, update, type Shortcuts } from './settings'
 
-// muzplayer for Windows: a client for a muzplayer server (the NAS). The window shows the server's
-// own web app; this process adds what a browser can't: the tray (keeps playing with the window
-// closed), global shortcuts, one instance, and the connection screen. docs/windows_app_plan.md in
-// the muzplayer repository has the plan.
+// muzplayer for Windows and macOS: a client for a muzplayer server (the NAS). The window shows the
+// server's own web app; this process adds what a browser can't: the tray / menu bar icon (keeps
+// playing with the window closed), global shortcuts, a mini player, opening at login, one instance,
+// and the connection screen. docs/windows_app_plan.md in the muzplayer repository has the plan.
 
 type Command = 'toggle' | 'next' | 'prev'
-interface PlayerState { title: string; artist: string; playing: boolean; position: number; duration: number }
+interface PlayerState { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string }
+
+const isMac = process.platform === 'darwin'
+const TRAY = isMac ? '메뉴 막대' : '트레이'
 
 const RENDERER = join(__dirname, '..', 'renderer')
 const PRELOAD = join(__dirname, '..', 'preload')
 let win: BrowserWindow | null = null
+let mini: BrowserWindow | null = null
 let tray: Tray | null = null
 let server: Probe | null = null // the server the window shows
 let state: PlayerState | null = null // what the web app last told us (src/native.ts on the server)
 let quitting = false
+// opened at login: only the tray / menu bar icon, no window
+const openedHidden = process.argv.includes('--hidden') || (isMac && app.getLoginItemSettings().wasOpenedAtLogin)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 app.setAppUserModelId('kr.nurilab.muzplayer') // the taskbar and notifications group under this name
@@ -48,12 +54,13 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false, // music keeps time with the window hidden in the tray
+      autoplayPolicy: 'no-user-gesture-required', // remote playback, shortcuts and the mini player may start music
       spellcheck: false,
       additionalArguments: [`--muz-version=${app.getVersion()}`], // window.muzNative.version
     },
   })
   if (b.maximized) win.maximize()
-  win.once('ready-to-show', () => win?.show())
+  win.once('ready-to-show', () => !openedHidden && win?.show())
   const save = () => {
     if (!win || win.isMinimized()) return
     update({ bounds: { ...win.getNormalBounds(), maximized: win.isMaximized() } })
@@ -63,11 +70,11 @@ function createWindow() {
   win.on('maximize', save)
   win.on('unmaximize', save)
   win.on('close', (e) => {
-    if (quitting || !settings().closeToTray) return
+    if (quitting || (!isMac && !settings().closeToTray)) return // a Mac: the window always hides, as Mac apps' do
     e.preventDefault() // to the tray: the music plays on
     win?.hide()
     if (!settings().trayHintShown && Notification.isSupported()) {
-      new Notification({ title: 'muzplayer', body: '트레이에서 계속 재생합니다. 끝내려면 트레이 아이콘 → 종료를 누르세요.' }).show()
+      new Notification({ title: 'muzplayer', body: `${TRAY}에서 계속 재생합니다. 끝내려면 ${TRAY} 아이콘 → 종료를 누르세요.` }).show()
       update({ trayHintShown: true })
     }
   })
@@ -119,23 +126,30 @@ function focusWindow() {
   win.focus()
 }
 
-// ---- player commands (tray, shortcuts) → the web app ----
+// ---- player commands (tray, shortcuts, mini player) → the web app ----
 function send(cmd: Command) {
   if (!win || !server) return
   win.webContents.send('muz:command', cmd)
 }
 
-// ---- tray ----
+// ---- tray (a Mac: the menu bar) ----
 function trayIcon() {
-  const img = nativeImage.createFromPath(join(RENDERER, 'tray.png'))
-  img.addRepresentation({ scaleFactor: 2, buffer: nativeImage.createFromPath(join(RENDERER, 'tray@2x.png')).toPNG() })
+  // a Mac: a black-and-white template image, drawn light or dark to match the menu bar
+  const name = isMac ? 'trayTemplate' : 'tray'
+  const img = nativeImage.createFromPath(join(RENDERER, `${name}.png`))
+  img.addRepresentation({ scaleFactor: 2, buffer: nativeImage.createFromPath(join(RENDERER, `${name}@2x.png`)).toPNG() })
+  if (isMac) img.setTemplateImage(true)
   return img
 }
+
+const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 function refreshTray() {
   if (!tray) return
   const song = state?.title ? `${state.title}${state.artist ? ` — ${state.artist}` : ''}` : ''
   tray.setToolTip(song ? `muzplayer\n${state?.playing ? '▶' : '❚❚'} ${song}`.slice(0, 127) : 'muzplayer')
+  // a Mac: the song beside the icon while it plays
+  if (isMac) tray.setTitle(song && state?.playing ? ` ${cut(song, 30)}` : '')
   const canPlay = !!server
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -146,8 +160,10 @@ function refreshTray() {
       { label: '이전 곡', enabled: canPlay, click: () => send('prev') },
       { type: 'separator' },
       { label: '열기', click: focusWindow },
+      { label: '미니 플레이어', type: 'checkbox', checked: !!mini, enabled: canPlay, click: toggleMini },
       { label: '서버 바꾸기…', click: () => (focusWindow(), showConnect('change')) },
-      { label: '창을 닫으면 트레이로', type: 'checkbox', checked: settings().closeToTray, click: (i) => update({ closeToTray: i.checked }) },
+      ...(isMac ? [] : ([{ label: '창을 닫으면 트레이로', type: 'checkbox', checked: settings().closeToTray, click: (i) => update({ closeToTray: i.checked }) }] as MenuItemConstructorOptions[])),
+      { label: '로그인할 때 열기', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => setLoginItem(i.checked) },
       { type: 'separator' },
       { label: '종료', click: () => ((quitting = true), app.quit()) },
     ]),
@@ -156,7 +172,53 @@ function refreshTray() {
 
 function createTray() {
   tray = new Tray(trayIcon())
-  tray.on('click', focusWindow)
+  if (!isMac) tray.on('click', focusWindow) // a Mac: a click opens the menu
+  refreshTray()
+}
+
+// opened at login: in the tray / menu bar only (openedHidden)
+function setLoginItem(on: boolean) {
+  app.setLoginItemSettings({ openAtLogin: on, args: isMac ? [] : ['--hidden'] })
+  refreshTray()
+}
+
+// ---- mini player: a small window above the others (cover, title, ⏮ ⏯ ⏭) ----
+/** A saved position, if it is still on a screen (not on a monitor since unplugged). */
+function onScreen(p: { x: number; y: number } | null) {
+  if (!p) return null
+  return screen.getAllDisplays().some(({ workArea: a }) => p.x >= a.x - 40 && p.y >= a.y - 20 && p.x < a.x + a.width - 80 && p.y < a.y + a.height - 40) ? p : null
+}
+
+function toggleMini() {
+  if (mini) return mini.close()
+  if (!server) return
+  const at = onScreen(settings().miniBounds)
+  mini = new BrowserWindow({
+    width: 360,
+    height: 92,
+    ...(at ?? {}),
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    fullscreenable: false,
+    minimizable: false,
+    maximizable: false,
+    title: 'muzplayer',
+    backgroundColor: '#1b1b1b',
+    webPreferences: { preload: join(PRELOAD, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  })
+  if (isMac) mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  void mini.loadFile(join(RENDERER, 'mini.html'))
+  mini.webContents.on('did-finish-load', () => mini?.webContents.send('mini:state', state))
+  mini.on('close', () => {
+    const b = mini!.getBounds()
+    update({ miniBounds: { x: b.x, y: b.y }, mini: quitting }) // open again next time only if open at quit
+  })
+  mini.on('closed', () => {
+    mini = null
+    refreshTray()
+  })
   refreshTray()
 }
 
@@ -166,10 +228,10 @@ function registerShortcuts(s: Shortcuts): string[] {
   globalShortcut.unregisterAll()
   if (!s.enabled) return []
   const failed: string[] = []
-  for (const [cmd, accel] of [['toggle', s.toggle], ['next', s.next], ['prev', s.prev]] as const) {
+  for (const [cmd, accel] of [['toggle', s.toggle], ['next', s.next], ['prev', s.prev], ['mini', s.mini]] as const) {
     if (!accel) continue
     try {
-      if (!globalShortcut.register(accel, () => send(cmd))) failed.push(accel)
+      if (!globalShortcut.register(accel, () => (cmd === 'mini' ? toggleMini() : send(cmd)))) failed.push(accel)
     } catch {
       failed.push(accel) // not a valid accelerator
     }
@@ -181,14 +243,17 @@ function registerShortcuts(s: Shortcuts): string[] {
 function buildMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
+      // a Mac: the app's own menu (About, Hide, Quit ⌘Q) and Edit, without which ⌘C ⌘V ⌘A do nothing in the page
+      ...(isMac ? ([{ role: 'appMenu' }, { role: 'editMenu', label: '편집' }] as MenuItemConstructorOptions[]) : []),
       {
         label: '파일',
         submenu: [
           { label: '서버 바꾸기…', click: () => showConnect('change') },
           { label: '설정…', click: () => showConnect('settings') },
+          { label: '미니 플레이어', accelerator: settings().shortcuts.enabled ? settings().shortcuts.mini || undefined : undefined, registerAccelerator: false, click: toggleMini },
           { type: 'separator' },
           { label: '창 닫기', accelerator: 'CmdOrCtrl+W', click: () => win?.close() },
-          { label: '종료', accelerator: 'CmdOrCtrl+Q', click: () => ((quitting = true), app.quit()) },
+          ...(isMac ? [] : ([{ label: '종료', accelerator: 'CmdOrCtrl+Q', click: () => ((quitting = true), app.quit()) }] as MenuItemConstructorOptions[])),
         ],
       },
       {
@@ -214,7 +279,7 @@ function buildMenu() {
               void dialog.showMessageBox(win!, {
                 type: 'info',
                 title: 'muzplayer',
-                message: `muzplayer for Windows ${app.getVersion()}`,
+                message: `muzplayer for ${isMac ? 'Mac' : 'Windows'} ${app.getVersion()}`,
                 detail: server
                   ? `서버: ${server.origin}\n서버 버전: ${server.version ?? '?'}` +
                     (atLeast(server.version, MIN_SERVER) ? '' : `\n\n트레이·단축키로 재생을 조작하려면 서버를 ${MIN_SERVER} 이상으로 업데이트하세요.`)
@@ -294,6 +359,7 @@ function ipc() {
     shortcuts: settings().shortcuts,
     defaults: DEFAULT_SHORTCUTS,
     version: app.getVersion(),
+    platform: isMac ? 'mac' : 'windows',
   }))
   ipcMain.handle('connect:probe', async (_e, input: string) => {
     const origin = normalizeServer(input)
@@ -311,24 +377,35 @@ function ipc() {
   ipcMain.handle('connect:settings', (_e, change: { closeToTray?: boolean; shortcuts?: Shortcuts }) => {
     update(change)
     refreshTray()
+    buildMenu() // the mini player's shortcut beside it
     return { failed: change.shortcuts ? registerShortcuts(settings().shortcuts) : [] }
   })
   ipcMain.handle('muz:update', installUpdate)
   // the web app (src/native.ts on the server) tells what plays
   ipcMain.on('muz:state', (e, s: PlayerState) => {
     if (e.sender !== win?.webContents) return
-    state = s
+    // the cover comes only when it changes (the web app's native.ts, server 0.84 and later)
+    state = { ...s, cover: typeof s.cover === 'string' && s.cover.startsWith('data:image/') ? s.cover : state?.cover }
     refreshTray()
+    mini?.webContents.send('mini:state', state)
     if (win) win.setProgressBar(s.duration > 0 && s.playing ? Math.min(1, s.position / s.duration) : -1)
+  })
+  // the mini player's buttons
+  ipcMain.on('mini:command', (e, cmd: string) => {
+    if (e.sender !== mini?.webContents) return
+    if (cmd === 'toggle' || cmd === 'next' || cmd === 'prev') send(cmd)
+    else if (cmd === 'open') focusWindow()
+    else if (cmd === 'close') mini?.close()
   })
 }
 
 // ---- start ----
 app.on('second-instance', focusWindow)
+app.on('activate', focusWindow) // a Mac: the Dock icon
 app.on('before-quit', () => (quitting = true))
 app.on('will-quit', () => globalShortcut.unregisterAll())
 app.on('window-all-closed', () => {
-  if (quitting || !settings().closeToTray) app.quit()
+  if (quitting || (!isMac && !settings().closeToTray)) app.quit() // a Mac keeps running, as Mac apps do
 })
 
 app.whenReady().then(async () => {
@@ -347,6 +424,7 @@ app.whenReady().then(async () => {
   const found = await firstReachable()
   if (found) {
     openServer(found)
+    if (settings().mini) toggleMini()
     if (!atLeast(found.version, MIN_SERVER)) console.warn(`server ${found.version}: tray and shortcuts need ${MIN_SERVER}`)
   } else showConnect(settings().servers.length ? 'unreachable' : undefined)
 })

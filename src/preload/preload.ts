@@ -1,14 +1,20 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-// The bridge, in both pages the window shows:
+// The bridge, in the pages the app shows:
 //  - on the server's web app: window.muzNative (src/native.ts there reports what plays and runs
 //    the tray's and shortcuts' commands);
-//  - on the connection screen: window.muzConnect.
+//  - on the connection screen: window.muzConnect;
+//  - in the mini player: window.muzMini.
 // Nothing else of Node or Electron reaches the pages (contextIsolation, sandbox).
 
 type Command = 'toggle' | 'next' | 'prev'
 
-if (location.protocol === 'file:') {
+if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
+  contextBridge.exposeInMainWorld('muzMini', {
+    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close') => ipcRenderer.send('mini:command', cmd),
+    onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
+  })
+} else if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('muzConnect', {
     state: () => ipcRenderer.invoke('connect:state'),
     probe: (address: string) => ipcRenderer.invoke('connect:probe', address),
@@ -18,18 +24,23 @@ if (location.protocol === 'file:') {
     saveSettings: (change: unknown) => ipcRenderer.invoke('connect:settings', change),
   })
 } else {
+  const windows = process.platform === 'win32'
   contextBridge.exposeInMainWorld('muzNative', {
-    platform: 'windows',
+    platform: windows ? 'windows' : process.platform === 'darwin' ? 'mac' : process.platform,
     version: (process.argv.find((a) => a.startsWith('--muz-version=')) ?? '').slice('--muz-version='.length),
-    /** What plays now (the tray's tooltip and menu, the taskbar's progress). */
-    state: (s: { title: string; artist: string; playing: boolean; position: number; duration: number }) => ipcRenderer.send('muz:state', s),
-    /** Downloads the installer at this address (the server's latest release), installs it and
-     *  restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0. */
-    update: (url: string) => ipcRenderer.invoke('muz:update', url),
-    onUpdateProgress: (handler: (fraction: number) => void) => {
-      ipcRenderer.removeAllListeners('muz:update-progress')
-      ipcRenderer.on('muz:update-progress', (_e, f: number) => handler(f))
-    },
+    /** What plays now (the tray's tooltip and menu, the taskbar's progress, the mini player). */
+    state: (s: { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string }) => ipcRenderer.send('muz:state', s),
+    // Windows only: downloads the installer at this address (the server's latest release), installs
+    // it and restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0.
+    ...(windows
+      ? {
+          update: (url: string) => ipcRenderer.invoke('muz:update', url),
+          onUpdateProgress: (handler: (fraction: number) => void) => {
+            ipcRenderer.removeAllListeners('muz:update-progress')
+            ipcRenderer.on('muz:update-progress', (_e, f: number) => handler(f))
+          },
+        }
+      : {}),
     /** Commands from the tray and the global shortcuts. */
     onCommand: (handler: (cmd: Command) => void) => {
       ipcRenderer.removeAllListeners('muz:command')
