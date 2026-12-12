@@ -5,39 +5,48 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
 <title>muzplayer 가사</title>
 <!-- the lyrics window (main.ts openLyrics), apart from the mini player: the line being sung (the
-     theme's accent), the next and, with 3 lines, the one before. Long lines wrap; the window's
-     height follows (lyrics:height). Two looks: a panel in the theme's colours beside the mini player,
-     and, while it is minimized, floating: no background, just the lines with a shadow. -->
+     accent), the next and, with 3 lines, the one before. Long lines wrap; the window's height
+     follows (lyrics:height). A panel in the theme's colours beside the mini player, or, while it is
+     minimized, floating (no background, the lines with a shadow). Its look (lyrics:style: size,
+     colour, backdrop, along the bottom, locked) comes from the right-click menu or the tray's. -->
 <style>
-  :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --accent: #e5484d; }
+  :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --accent: #e5484d;
+    --hl: var(--accent); --scale: 1; --backdrop: transparent; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
-  .box { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 12px; -webkit-app-region: drag; }
+  .box { position: relative; display: flex; flex-direction: column; gap: calc(6px * var(--scale)); padding: 12px 16px; border-radius: 12px; -webkit-app-region: drag; }
   .line { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
   .line[hidden] { display: none; }
+  .bottom .box { text-align: center; padding: 10px 56px; }
 
   /* panel: beside the mini player, its colours */
   .panel .box { background: var(--surface); color: var(--ink); }
-  .panel .now { color: var(--accent); font-size: 17px; line-height: 25px; font-weight: 700; }
-  .panel .side { color: var(--muted); font-size: 14px; line-height: 21px; }
-  .panel .none { color: var(--muted); font-size: 14px; line-height: 21px; }
+  .panel .now { color: var(--hl); font-size: calc(17px * var(--scale)); line-height: 1.45; font-weight: 700; }
+  .panel .side { color: var(--muted); font-size: calc(14px * var(--scale)); line-height: 1.5; }
+  .panel .none { color: var(--muted); font-size: calc(14px * var(--scale)); line-height: 1.5; }
 
-  /* floating: no background; the lines carry a shadow so they read over anything */
-  .float .box { background: transparent; transition: background .15s; }
-  .float .box:hover { background: rgba(0, 0, 0, .35); }
+  /* floating: no background (or the one chosen); the lines carry a shadow so they read over anything */
+  .float .box { background: var(--backdrop); transition: background .15s; }
+  .float:not(.locked) .box:hover { background: rgba(0, 0, 0, .35); }
   .float .line { text-shadow: 0 0 2px rgba(0, 0, 0, .95), 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); }
-  .float .now { color: var(--accent); font-size: 22px; line-height: 31px; font-weight: 800; }
-  .float .side { color: #ffffff; opacity: .88; font-size: 16px; line-height: 23px; font-weight: 600; }
+  .float .now { color: var(--hl); font-size: calc(22px * var(--scale)); line-height: 1.4; font-weight: 800; }
+  .float .side { color: #ffffff; opacity: .88; font-size: calc(16px * var(--scale)); line-height: 1.45; font-weight: 600; }
   .float .none { display: none; }
 
-  /* on hover: back to the mini player, narrower / wider, off */
+  /* on hover: back to the mini player, lock, size, along the bottom, width, the menu, off */
   .tools { position: absolute; top: 6px; right: 6px; display: none; gap: 2px; -webkit-app-region: no-drag; }
   .box:hover .tools { display: flex; }
-  .tools button { width: 24px; height: 24px; border: 0; border-radius: 12px; display: grid; place-items: center; cursor: pointer;
-    background: rgba(0, 0, 0, .55); color: #fff; font-size: 13px; line-height: 1; }
-  .tools button:hover { background: rgba(0, 0, 0, .8); }
-  .tools svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; }
+  .tools button { width: 24px; height: 24px; border: 0; border-radius: 12px; display: grid; place-items: center; cursor: pointer; padding: 0;
+    background: rgba(0, 0, 0, .55); color: #fff; font: 700 10px/1 sans-serif; }
+  .tools button:hover { background: rgba(0, 0, 0, .85); }
+  .tools svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  /* locked: clicks go through; only the unlock button (shown on hover) takes the mouse */
+  .locked .box { -webkit-app-region: no-drag; }
+  .locked .tools button:not(#unlock) { display: none; }
+  .tools #unlock { display: none; background: var(--hl); color: #000; }
+  .locked .tools #unlock { display: grid; }
+  .locked #lock { display: none; }
 </style>
 </head>
 <body class="panel">
@@ -45,10 +54,16 @@
     <div class="line side" id="prev" hidden></div>
     <div class="line none" id="now">가사가 없습니다</div>
     <div class="line side" id="next"></div>
-    <div class="tools">
+    <div class="tools" id="tools">
       <button data-c="restore" title="미니 플레이어" aria-label="미니 플레이어"><svg viewBox="0 0 12 12"><path d="M2 5V2h3M10 7v3H7M2 2l3.5 3.5M10 10L6.5 6.5"/></svg></button>
-      <button data-c="narrower" title="좁게" aria-label="좁게"><svg viewBox="0 0 12 12"><path d="M3 6h6"/></svg></button>
-      <button data-c="wider" title="넓게" aria-label="넓게"><svg viewBox="0 0 12 12"><path d="M3 6h6M6 3v6"/></svg></button>
+      <button data-c="lock" id="lock" title="잠금 (클릭이 뒤로 통과)" aria-label="잠금"><svg viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg></button>
+      <button data-c="unlock" id="unlock" title="잠금 풀기" aria-label="잠금 풀기"><svg viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 3.9-.6"/></svg></button>
+      <button data-c="smaller" title="글자 작게" aria-label="글자 작게">A−</button>
+      <button data-c="bigger" title="글자 크게" aria-label="글자 크게">A+</button>
+      <button data-c="bottom" id="bottomBtn" title="화면 아래 가로로" aria-label="화면 아래 가로로"><svg viewBox="0 0 12 12"><rect x="1.5" y="2" width="9" height="7" rx="1"/><path d="M3.5 7.5h5"/></svg></button>
+      <button data-c="narrower" title="좁게" aria-label="좁게"><svg viewBox="0 0 12 12"><path d="M1 6h3M8 6h3M3 4.5L4.5 6 3 7.5M9 4.5L7.5 6 9 7.5"/></svg></button>
+      <button data-c="wider" title="넓게" aria-label="넓게"><svg viewBox="0 0 12 12"><path d="M3.5 6h5M2.5 4.5L1 6l1.5 1.5M9.5 4.5L11 6 9.5 7.5"/></svg></button>
+      <button id="menuBtn" title="설정 (색·투명도·숨기기…)" aria-label="설정"><svg viewBox="0 0 12 12"><circle cx="2.5" cy="6" r=".6"/><circle cx="6" cy="6" r=".6"/><circle cx="9.5" cy="6" r=".6"/></svg></button>
       <button data-c="close" title="가사 끄기" aria-label="가사 끄기"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
     </div>
   </div>
@@ -56,8 +71,19 @@
   const $ = (id) => document.getElementById(id)
   const api = window.muzLyrics
   for (const b of document.querySelectorAll('button[data-c]')) b.addEventListener('click', () => api.command(b.dataset.c))
+  $('menuBtn').addEventListener('click', () => api.menu())
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    if (!document.body.classList.contains('locked')) api.menu()
+  })
+  // locked: the window lets the mouse through; over the unlock button it takes it back
+  $('unlock').addEventListener('mouseenter', () => api.interactive(true))
+  $('unlock').addEventListener('mouseleave', () => api.interactive(false))
+
   let lines = 2
   let last = null
+  let mode = 'panel'
+  let style = {}
   // the window's height: its lines' (wrapped)
   const fit = () => api.height(Math.ceil($('box').getBoundingClientRect().height))
   new ResizeObserver(fit).observe($('box'))
@@ -65,19 +91,39 @@
     last = l
     const on = !!(l && l.synced)
     // an empty line keeps its place (a space), so the window doesn't jump at the first and last lines
-    $('prev').textContent = (on && l.prev) || '\u00a0'
+    $('prev').textContent = (on && l.prev) || ' '
     $('prev').hidden = lines < 3 || !on
     $('now').textContent = on ? l.now || '♪' : '가사가 없습니다'
     $('now').className = `line ${on ? 'now' : 'none'}`
-    $('next').textContent = (on && l.next) || '\u00a0'
+    $('next').textContent = (on && l.next) || ' '
     $('next').hidden = !on
+  }
+  function paint() {
+    const b = document.body.classList
+    b.toggle('panel', mode !== 'float')
+    b.toggle('float', mode === 'float')
+    b.toggle('locked', !!style.locked)
+    b.toggle('bottom', !!style.bottom)
+    const root = document.documentElement.style
+    root.setProperty('--scale', String([0.8, 1, 1.2, 1.4, 1.7][style.size ?? 1] ?? 1))
+    root.setProperty('--hl', style.color && style.color !== 'theme' ? style.color : 'var(--accent)')
+    root.setProperty('--backdrop', ['transparent', 'rgba(0,0,0,.28)', 'rgba(0,0,0,.6)'][style.backdrop ?? 0] ?? 'transparent')
+    $('bottomBtn').title = style.bottom ? '원래 자리로' : '화면 아래 가로로'
+    setTimeout(fit, 30)
   }
   api.onLyric(show)
   api.onLines((n) => {
     lines = Number(n) || 2
     show(last)
   })
-  api.onMode((m) => (document.body.className = m === 'float' ? 'float' : 'panel'))
+  api.onMode((m) => {
+    mode = m
+    paint()
+  })
+  api.onStyle((s) => {
+    style = s || {}
+    paint()
+  })
   api.onResized(() => setTimeout(fit, 50))
   api.onTheme((c) => {
     if (!c) return

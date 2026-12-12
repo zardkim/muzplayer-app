@@ -12,7 +12,10 @@ type Command = 'toggle' | 'next' | 'prev'
 
 if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html')) {
   contextBridge.exposeInMainWorld('muzLyrics', {
-    command: (cmd: 'restore' | 'close' | 'wider' | 'narrower') => ipcRenderer.send('lyrics:command', cmd),
+    command: (cmd: 'restore' | 'close' | 'wider' | 'narrower' | 'bigger' | 'smaller' | 'lock' | 'unlock' | 'bottom') => ipcRenderer.send('lyrics:command', cmd),
+    menu: () => ipcRenderer.send('lyrics:menu'),
+    interactive: (on: boolean) => ipcRenderer.send('lyrics:interactive', on),
+    onStyle: (handler: (s: unknown) => void) => ipcRenderer.on('lyrics:style', (_e, s) => handler(s)),
     height: (h: number) => ipcRenderer.send('lyrics:height', h),
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('lyrics:lyric', (_e, l) => handler(l)),
     onLines: (handler: (lines: number) => void) => ipcRenderer.on('lyrics:lines', (_e, n) => handler(n)),

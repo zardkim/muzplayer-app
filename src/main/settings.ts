@@ -13,6 +13,20 @@ export interface Shortcuts {
   mini: string // the mini player, on and off
 }
 
+/** How the lyrics window looks and behaves (its right-click menu, the tray's 가사 창 menu). */
+export interface LyricsStyle {
+  size: number // 0..4: the text's size, 80% … 170%
+  opacity: number // the whole window: 1, 0.8, 0.6, 0.4
+  backdrop: 0 | 1 | 2 // floating: no background, a light one, a dark one (to read over a busy screen)
+  color: string // the line being sung: 'theme' (the page's accent) or a #hex
+  locked: boolean // clicks go through it to what is under (a small unlock button shows on hover)
+  hideNoLyrics: boolean // hidden while the song has no synced lyrics
+  hidePaused: boolean // hidden while paused
+  bottom: boolean // laid along the bottom of the screen, wide and centred
+}
+
+export const DEFAULT_LYRICS_STYLE: LyricsStyle = { size: 1, opacity: 1, backdrop: 0, color: 'theme', locked: false, hideNoLyrics: true, hidePaused: false, bottom: false }
+
 export interface Settings {
   servers: string[] // the one server's origin ("http://192.168.0.10:8000"); a list for older settings files
   bounds: { x?: number; y?: number; width: number; height: number; maximized: boolean }
@@ -24,6 +38,7 @@ export interface Settings {
   miniLyricsLines: 0 | 2 | 3 // the lyrics window beside the mini player: off, the line sung and the next, or with the one before too
   lyricsBounds: { x: number; y: number; width: number } | null // where the lyrics window was
   minimizeToMini: boolean // Windows: minimizing the player hides it and leaves the mini player (in the taskbar)
+  lyricsStyle: LyricsStyle
   trustedCerts: Record<string, string> // host -> certificate fingerprint the user trusted (self-signed LAN https)
 }
 
@@ -44,6 +59,7 @@ const DEFAULTS: Settings = {
   miniLyricsLines: 2,
   lyricsBounds: null,
   minimizeToMini: process.platform === 'win32',
+  lyricsStyle: DEFAULT_LYRICS_STYLE,
   trustedCerts: {},
 }
 
@@ -58,7 +74,7 @@ export function settings(): Settings {
     if (saved.miniLyricsLines === undefined && saved.miniLyrics === false) saved.miniLyricsLines = 0
     if (![0, 2, 3].includes(saved.miniLyricsLines as number)) delete saved.miniLyricsLines
     delete saved.miniLyrics
-    cache = { ...DEFAULTS, ...saved, servers: (saved.servers ?? []).slice(0, 1), shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
+    cache = { ...DEFAULTS, ...saved, servers: (saved.servers ?? []).slice(0, 1), shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, lyricsStyle: { ...DEFAULT_LYRICS_STYLE, ...saved.lyricsStyle }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
   } catch {
     cache = structuredClone(DEFAULTS)
   }

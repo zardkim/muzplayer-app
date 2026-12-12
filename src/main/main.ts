@@ -5,7 +5,7 @@ import { unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { once } from 'node:events'
 import { atLeast, appSession, firstReachable, forget, MIN_SERVER, PARTITION, probe, remember, setupCertificates, trustCertificate, type Probe } from './server'
-import { DEFAULT_SHORTCUTS, normalizeServer, settings, update, type Shortcuts } from './settings'
+import { DEFAULT_SHORTCUTS, normalizeServer, settings, update, type LyricsStyle, type Shortcuts } from './settings'
 
 // muzplayer for Windows and macOS: a client for a muzplayer server (the NAS). The window shows the
 // server's own web app; this process adds what a browser can't: the tray / menu bar icon (keeps
@@ -199,6 +199,7 @@ function refreshTray() {
       { type: 'separator' },
       { label: '열기', click: focusWindow, ...symbol('macwindow') },
       { label: '미니 플레이어', type: 'checkbox', checked: !!mini, enabled: canPlay, click: toggleMini, ...symbol('pip') },
+      { label: '가사 창', submenu: lyricsMenuItems(), ...symbol('quote.bubble') },
       { label: '서버 바꾸기…', click: () => (focusWindow(), showConnect('change')), ...symbol('server.rack') },
       ...(isMac ? [] : ([{ label: '창을 닫으면 트레이로', type: 'checkbox', checked: settings().closeToTray, click: (i) => update({ closeToTray: i.checked }) }] as MenuItemConstructorOptions[])),
       ...(process.platform === 'win32'
@@ -281,16 +282,101 @@ function openLyrics() {
     lyricsWin?.webContents.send('lyrics:lines', settings().miniLyricsLines)
     lyricsWin?.webContents.send('lyrics:mode', lyricsMode())
     lyricsWin?.webContents.send('lyrics:lyric', lyric)
+    applyStyle()
+    if (style().bottom) placeLyrics()
   })
   lyricsWin.on('close', () => {
+    if (style().bottom) return // along the bottom: where it was before stays kept
     const b = lyricsWin!.getBounds()
     update({ lyricsBounds: { x: b.x, y: b.y, width: b.width } })
   })
   lyricsWin.on('closed', () => (lyricsWin = null))
 }
 
+function resizeLyrics(by: number) {
+  if (!lyricsWin) return
+  const b = lyricsWin.getBounds()
+  const width = Math.min(style().bottom ? 1800 : 900, Math.max(260, b.width + by))
+  // along the bottom it stays centred
+  lyricsWin.setBounds({ ...b, x: style().bottom ? b.x - Math.round((width - b.width) / 2) : b.x, width })
+  lyricsWin.webContents.send('lyrics:resized')
+}
+
+function closeLyrics() {
+  update({ miniLyricsLines: 0 })
+  mini?.webContents.send('mini:lyricsShown', 0)
+  lyricsWin?.close()
+}
+
 function setLyricsMode() {
   lyricsWin?.webContents.send('lyrics:mode', lyricsMode())
+}
+
+// ---- the lyrics window's look and behaviour (its right-click menu, the tray's 가사 창) ----
+const style = () => settings().lyricsStyle
+const SIZES = ['80%', '100%', '120%', '140%', '170%']
+const COLORS: [string, string][] = [['theme', '테마색'], ['#ffd43b', '노랑'], ['#4dabf7', '하늘'], ['#f783ac', '분홍'], ['#69db7c', '초록'], ['#ffffff', '흰색']]
+
+function setStyle(change: Partial<LyricsStyle>) {
+  const was = style()
+  if (change.bottom && !was.bottom && lyricsWin) {
+    // keep where it was, to go back to
+    const b = lyricsWin.getBounds()
+    update({ lyricsBounds: { x: b.x, y: b.y, width: b.width } })
+  }
+  update({ lyricsStyle: { ...was, ...change } })
+  applyStyle()
+  if (change.bottom !== undefined && change.bottom !== was.bottom) placeLyrics()
+  refreshTray()
+}
+
+function applyStyle() {
+  if (!lyricsWin) return
+  const s = style()
+  lyricsWin.setOpacity(s.opacity)
+  lyricsWin.setIgnoreMouseEvents(s.locked, { forward: true }) // locked: clicks go to what is under it
+  lyricsWin.webContents.send('lyrics:style', s)
+  lyricsVisibility()
+}
+
+/** Along the bottom of its screen (wide, centred), or back where it was. */
+function placeLyrics() {
+  if (!lyricsWin) return
+  const [, h] = lyricsWin.getContentSize()
+  if (style().bottom) {
+    const a = screen.getDisplayMatching(lyricsWin.getBounds()).workArea
+    const width = Math.min(1400, Math.round(a.width * 0.7))
+    lyricsWin.setBounds({ x: a.x + Math.round((a.width - width) / 2), y: a.y + a.height - h - 24, width, height: h })
+  } else {
+    const b = settings().lyricsBounds
+    if (b && onScreen(b)) lyricsWin.setBounds({ x: b.x, y: b.y, width: Math.min(900, Math.max(260, b.width)), height: h })
+  }
+  lyricsWin.webContents.send('lyrics:resized')
+}
+
+/** Hidden while there are no synced lyrics, or while paused, when asked. */
+function lyricsVisibility() {
+  if (!lyricsWin) return
+  const s = style()
+  const hide = (s.hideNoLyrics && !lyric?.synced) || (s.hidePaused && !state?.playing)
+  if (hide && lyricsWin.isVisible()) lyricsWin.hide()
+  else if (!hide && !lyricsWin.isVisible()) lyricsWin.showInactive()
+}
+
+function lyricsMenuItems(): MenuItemConstructorOptions[] {
+  const s = style()
+  return [
+    { label: '잠금 (클릭이 뒤로 통과)', type: 'checkbox', checked: s.locked, click: (i) => setStyle({ locked: i.checked }) },
+    { label: '화면 아래 가로로', type: 'checkbox', checked: s.bottom, click: (i) => setStyle({ bottom: i.checked }) },
+    { type: 'separator' },
+    { label: '글자 크기', submenu: SIZES.map((label, n) => ({ label, type: 'radio' as const, checked: s.size === n, click: () => setStyle({ size: n }) })) },
+    { label: '투명도', submenu: ([[1, '불투명'], [0.8, '80%'], [0.6, '60%'], [0.4, '40%']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.opacity === v, click: () => setStyle({ opacity: v }) })) },
+    { label: '떠 있을 때 배경', submenu: ([[0, '없음'], [1, '옅게'], [2, '진하게']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.backdrop === v, click: () => setStyle({ backdrop: v }) })) },
+    { label: '강조색', submenu: COLORS.map(([v, label]) => ({ label, type: 'radio' as const, checked: s.color === v, click: () => setStyle({ color: v }) })) },
+    { type: 'separator' },
+    { label: '가사 없으면 숨기기', type: 'checkbox', checked: s.hideNoLyrics, click: (i) => setStyle({ hideNoLyrics: i.checked }) },
+    { label: '일시정지 중 숨기기', type: 'checkbox', checked: s.hidePaused, click: (i) => setStyle({ hidePaused: i.checked }) },
+  ]
 }
 
 /** Windows: the mini player's taskbar preview has ⏮ ⏯ ⏭. */
@@ -572,7 +658,10 @@ function ipc() {
     refreshTray()
     mini?.webContents.send('mini:state', state)
     keepAwake(!!state.playing)
-    if (wasPlaying !== state.playing) setThumbar()
+    if (wasPlaying !== state.playing) {
+      setThumbar()
+      lyricsVisibility()
+    }
     if (win) win.setProgressBar(s.duration > 0 && s.playing ? Math.min(1, s.position / s.duration) : -1)
   })
   // the mini player's buttons
@@ -587,27 +676,46 @@ function ipc() {
   // the lyrics window: its height fitted to its lines, its width (↔), back to the mini player, off
   ipcMain.on('lyrics:height', (e, h: number) => {
     if (!lyricsWin || e.sender !== lyricsWin.webContents || !Number.isFinite(h)) return
-    const [w] = lyricsWin.getContentSize()
-    lyricsWin.setContentSize(w, Math.round(Math.min(420, Math.max(40, h))))
+    const height = Math.round(Math.min(520, Math.max(40, h)))
+    if (style().bottom) {
+      // along the bottom: it grows upwards
+      const b = lyricsWin.getBounds()
+      const a = screen.getDisplayMatching(b).workArea
+      lyricsWin.setBounds({ ...b, y: a.y + a.height - height - 24, height })
+    } else lyricsWin.setContentSize(lyricsWin.getContentSize()[0], height)
+  })
+  // locked: the window lets the mouse through, but the unlock button under the pointer takes it
+  ipcMain.on('lyrics:interactive', (e, on: boolean) => {
+    if (!lyricsWin || e.sender !== lyricsWin.webContents || !style().locked) return
+    lyricsWin.setIgnoreMouseEvents(!on, { forward: true })
+  })
+  ipcMain.on('lyrics:menu', (e) => {
+    if (!lyricsWin || e.sender !== lyricsWin.webContents) return
+    Menu.buildFromTemplate([
+      ...lyricsMenuItems(),
+      { type: 'separator' },
+      { label: '넓게', click: () => resizeLyrics(120) },
+      { label: '좁게', click: () => resizeLyrics(-120) },
+      { label: '미니 플레이어', click: openMini },
+      { label: '가사 끄기', click: closeLyrics },
+    ]).popup({ window: lyricsWin })
   })
   ipcMain.on('lyrics:command', (e, cmd: string) => {
     if (!lyricsWin || e.sender !== lyricsWin.webContents) return
+    const s = style()
     if (cmd === 'restore') openMini()
-    else if (cmd === 'wider' || cmd === 'narrower') {
-      const b = lyricsWin.getBounds()
-      lyricsWin.setBounds({ ...b, width: Math.min(900, Math.max(260, b.width + (cmd === 'wider' ? 80 : -80))) })
-      lyricsWin.webContents.send('lyrics:resized')
-    } else if (cmd === 'close') {
-      update({ miniLyricsLines: 0 })
-      mini?.webContents.send('mini:lyricsShown', 0)
-      lyricsWin.close()
-    }
+    else if (cmd === 'wider' || cmd === 'narrower') resizeLyrics(cmd === 'wider' ? 80 : -80)
+    else if (cmd === 'bigger' || cmd === 'smaller') setStyle({ size: Math.min(SIZES.length - 1, Math.max(0, s.size + (cmd === 'bigger' ? 1 : -1))) })
+    else if (cmd === 'lock' || cmd === 'unlock') setStyle({ locked: cmd === 'lock' })
+    else if (cmd === 'bottom') setStyle({ bottom: !s.bottom })
+    else if (cmd === 'close') closeLyrics()
   })
   // the page's lyrics line and theme colours (the mini player shows them), and its mini player button
   ipcMain.on('muz:lyric', (e, l: Lyric) => {
     if (e.sender !== win?.webContents) return
     lyric = l && typeof l === 'object' ? { prev: String(l.prev ?? ''), now: String(l.now ?? ''), next: String(l.next ?? ''), synced: !!l.synced } : null
     lyricsWin?.webContents.send('lyrics:lyric', lyric)
+    lyricsVisibility()
   })
   ipcMain.on('muz:theme', (e, c: Record<string, string>) => {
     if (e.sender !== win?.webContents || !c || typeof c !== 'object') return
