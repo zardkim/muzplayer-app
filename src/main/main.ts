@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, screen, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, screen, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
 import { accessSync, constants, createWriteStream } from 'node:fs'
 import { unlink, writeFile } from 'node:fs/promises'
@@ -106,6 +106,37 @@ function createWindow() {
     openMini()
   })
   guardNavigation(win)
+  editing(win)
+}
+
+/** Copy and paste in the page: a right-click menu (Electron has none of its own), and on a Mac
+ *  ⌃C ⌃V ⌃X ⌃A ⌃Z as well as ⌘ — a Windows keyboard's Ctrl, in a Mac on a PC (a virtual machine). */
+function editing(w: BrowserWindow) {
+  const wc = w.webContents
+  wc.on('context-menu', (_e, p) => {
+    const f = p.editFlags
+    const items: MenuItemConstructorOptions[] = []
+    if (p.isEditable) {
+      items.push({ role: 'undo', label: '실행 취소', enabled: f.canUndo }, { role: 'redo', label: '다시 실행', enabled: f.canRedo }, { type: 'separator' })
+      items.push({ role: 'cut', label: '잘라내기', enabled: f.canCut }, { role: 'copy', label: '복사', enabled: f.canCopy }, { role: 'paste', label: '붙여넣기', enabled: f.canPaste })
+      items.push({ type: 'separator' }, { role: 'selectAll', label: '모두 선택', enabled: f.canSelectAll })
+    } else if (p.selectionText.trim()) {
+      items.push({ role: 'copy', label: '복사' })
+    }
+    if (/^https?:/i.test(p.linkURL)) {
+      if (items.length) items.push({ type: 'separator' })
+      items.push({ label: '링크 주소 복사', click: () => clipboard.writeText(p.linkURL) })
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: w })
+  })
+  if (!isMac) return
+  const edits: Record<string, () => void> = { c: () => wc.copy(), v: () => wc.paste(), x: () => wc.cut(), a: () => wc.selectAll(), z: () => wc.undo() }
+  wc.on('before-input-event', (e, i) => {
+    const run = i.type === 'keyDown' && i.control && !i.meta && !i.alt && !i.shift && edits[i.key.toLowerCase()]
+    if (!run) return
+    e.preventDefault()
+    run()
+  })
 }
 
 /** Only the server's pages open in the window; links elsewhere (YouTube, the lyrics sites...)
