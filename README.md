@@ -42,12 +42,15 @@ npm start              # 이 PC(리눅스·Windows)에서 실행
 - 단축키 기본값 ⌃⌥⌘Space / → / ← / M (⌃⌥Space는 입력 소스 전환)
 - 자체 업데이트 없음
 
-맥에서 빌드한다(인증서 없이 ad-hoc 서명, 개인용). 결과는 `release/mac*/muzplayer.app`과 zip이다.
+릴리즈에 올리는 맥용 zip은 리눅스에서 만든다. 인텔과 M 칩용 두 개이며, 리눅스에서는 서명할 수 없어 서명이 없다.
 
 ```bash
-npm ci
-npm run dist:mac
+docker run --rm -v "$PWD":/project -w /project electronuserland/builder:wine \
+  bash -c "npm ci && npm run dist:mac-zip"
 ```
+
+받은 사람은 `xattr -cr`을 실행하고, M 칩 맥이면 `codesign --force --deep -s -`도 한 번 실행한다(muzplayer 위키 macOS).
+맥에서 직접 빌드하면(`npm ci && npm run dist:mac`) ad-hoc 서명까지 되어 바로 열린다.
 
 그 맥에서 빌드한 앱은 바로 열린다. 다른 맥에서 받은 zip이 막히면 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기(또는 `xattr -dr com.apple.quarantine muzplayer.app`). 설정 파일: `~/Library/Application Support/muzplayer/settings.json`.
 사용법은 muzplayer 위키의 macOS 페이지에 있다.
