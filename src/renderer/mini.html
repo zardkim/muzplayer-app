@@ -4,36 +4,30 @@
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
 <title>muzplayer</title>
-<!-- the mini player (main.ts toggleMini): above other windows; drag it anywhere. The cover opens the
-     player. Its colours are the page's theme (server 0.85.1+); under it, the lyric line being sung. -->
+<!-- the mini player (main.ts openMini): above other windows; drag it anywhere. The cover opens the
+     player. Its colours are the page's theme. The lyrics are a window of their own (lyrics.html):
+     the mic button shows 2 lines → 3 lines → none; minimized (—), the lyrics float on their own. -->
 <style>
   :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --line: #333333; --accent: #e5484d; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); user-select: none;
     font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
-  body { display: flex; flex-direction: column; -webkit-app-region: drag; }
-  .bar { display: flex; align-items: center; gap: 12px; height: 92px; flex: none; padding: 12px; }
+  .bar { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px; -webkit-app-region: drag; }
   img { width: 68px; height: 68px; flex: none; border-radius: 8px; object-fit: cover; background: var(--surface); -webkit-app-region: no-drag; cursor: pointer; }
-  .text { min-width: 0; flex: 1; padding-right: 14px; }
-  .title, .artist, .lyrics div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .title { font-size: 14px; font-weight: 600; }
-  .artist { color: var(--muted); margin-top: 2px; }
-  .buttons { display: flex; gap: 2px; margin-top: 6px; -webkit-app-region: no-drag; }
+  .text { min-width: 0; flex: 1; padding-right: 40px; }
+  .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font-size: 14px; line-height: 20px; font-weight: 600; }
+  .artist { color: var(--muted); line-height: 18px; margin-top: 1px; }
+  .buttons { display: flex; gap: 2px; margin-top: 5px; -webkit-app-region: no-drag; }
   button { width: 32px; height: 28px; border: 0; border-radius: 14px; background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
   button:hover { background: var(--surface-2); }
   button[aria-pressed="true"] { color: var(--accent); }
   svg { width: 18px; height: 18px; fill: currentColor; }
   svg.stroke { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; width: 17px; height: 17px; }
-  .close { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; color: var(--muted); -webkit-app-region: no-drag; }
-  .close svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; fill: none; }
-  /* fixed line heights (px), so no font's own metrics (Malgun Gothic on Windows) can make lines overlap;
-     the window's height for 2 and 3 lines is main.ts MINI_HEIGHTS */
-  .lyrics { flex: 1; min-height: 0; overflow: hidden; margin: 0 10px 10px; padding: 10px 14px; border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
-  .lyrics div { flex: none; }
-  .lyrics .now { color: var(--accent); font-size: 15px; line-height: 24px; height: 24px; font-weight: 700; }
-  .lyrics .side { color: var(--muted); font-size: 13px; line-height: 20px; height: 20px; }
-  .lyrics .none { color: var(--muted); font-size: 13px; line-height: 20px; height: 20px; }
-  .lyrics[hidden], .lyrics .side[hidden] { display: none; }
+  .corner { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; -webkit-app-region: no-drag; }
+  .corner button { width: 22px; height: 22px; color: var(--muted); }
+  .corner svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; fill: none; }
+  .badge { font-size: 9px; font-weight: 700; margin-left: -4px; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -47,15 +41,14 @@
         <button data-c="toggle" id="toggle" aria-label="재생" title="재생 / 일시정지"><svg viewBox="0 0 24 24"><path id="icon" d="M8 5v14l11-7z"/></svg></button>
         <button data-c="next" aria-label="다음 곡" title="다음 곡"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
         <button data-c="lyrics" id="lyricsBtn" aria-label="가사" title="가사: 2줄 → 3줄 → 끄기" aria-pressed="false"><svg class="stroke" viewBox="0 0 24 24"><path d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3"/></svg></button>
+        <span class="badge" id="lines"></span>
       </div>
     </div>
   </div>
-  <div class="lyrics" id="lyrics" hidden>
-    <div class="side" id="prev" hidden></div>
-    <div class="none" id="now">가사가 없습니다</div>
-    <div class="side" id="next"></div>
+  <div class="corner">
+    <button data-c="minimize" aria-label="최소화" title="최소화 (가사만 떠 있음)"><svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg></button>
+    <button data-c="close" aria-label="닫기" title="닫기"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
   </div>
-  <button class="close" data-c="close" aria-label="닫기" title="닫기"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
 <script>
   const PLAY = 'M8 5v14l11-7z'
   const PAUSE = 'M7 5h4v14H7zM13 5h4v14h-4z'
@@ -70,23 +63,13 @@
     $('icon').setAttribute('d', s?.playing ? PAUSE : PLAY)
     $('toggle').setAttribute('aria-label', s?.playing ? '일시정지' : '재생')
   })
-  // the line being sung (accent), the next (muted) and, with 3 lines, the one before; none: say so quietly
-  api.onLyric((l) => {
-    const on = !!(l && l.synced)
-    $('prev').textContent = on ? l.prev || '' : ''
-    $('now').textContent = on ? l.now || '♪' : '가사가 없습니다'
-    $('now').className = on ? 'now' : 'none'
-    $('next').textContent = on ? l.next || '' : ''
-  })
-  // 0 (off), 2 or 3 lines (the window's height follows, main.ts)
+  // how many lines the lyrics window shows: 0 (off), 2 or 3
   api.onLyricsShown((lines) => {
     const n = lines === true ? 2 : Number(lines) || 0
-    $('lyrics').hidden = !n
-    $('prev').hidden = n < 3
     $('lyricsBtn').setAttribute('aria-pressed', n ? 'true' : 'false')
+    $('lines').textContent = n ? String(n) : ''
     $('lyricsBtn').title = n === 2 ? '가사 2줄 (누르면 3줄)' : n === 3 ? '가사 3줄 (누르면 끄기)' : '가사 끔 (누르면 2줄)'
   })
-  // the page's theme: its background, surfaces, ink and accent
   api.onTheme((c) => {
     if (!c) return
     for (const [k, v] of Object.entries(c)) if (v) document.documentElement.style.setProperty(`--${k}`, v)

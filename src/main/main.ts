@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, screen, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, screen, shell, Tray, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'node:child_process'
 import { accessSync, constants, createWriteStream } from 'node:fs'
 import { unlink, writeFile } from 'node:fs/promises'
@@ -31,6 +31,23 @@ let colors: Record<string, string> | null = null // the page's theme, for the mi
 let quitting = false
 // opened at login: only the tray / menu bar icon, no window
 const openedHidden = process.argv.includes('--hidden') || (isMac && app.getLoginItemSettings().wasOpenedAtLogin)
+
+// The player keeps its own time with its window hidden, minimized or behind others: Chromium
+// otherwise slows a page it can't see (a Mac's covered or hidden window above all), and then the
+// mini player and the lyrics fall behind the song.
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-background-timer-throttling')
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+// a Mac: App Nap would slow the whole app while music plays in the background (on while playing)
+let napBlocker = -1
+function keepAwake(playing: boolean) {
+  if (!isMac) return
+  if (playing && napBlocker < 0) napBlocker = powerSaveBlocker.start('prevent-app-suspension')
+  else if (!playing && napBlocker >= 0) {
+    powerSaveBlocker.stop(napBlocker)
+    napBlocker = -1
+  }
+}
 
 if (!app.requestSingleInstanceLock()) app.quit()
 app.setAppUserModelId('kr.nurilab.muzplayer') // the taskbar and notifications group under this name
@@ -80,6 +97,13 @@ function createWindow() {
       new Notification({ title: 'muzplayer', body: `${TRAY}에서 계속 재생합니다. 끝내려면 ${TRAY} 아이콘 → 종료를 누르세요.` }).show()
       update({ trayHintShown: true })
     }
+  })
+  // Windows: minimized, the player hides and the mini player stays (its own taskbar button, its
+  // preview with ⏮ ⏯ ⏭) instead of a picture of the page; its cover, or the tray, brings the player back
+  win.on('minimize', () => {
+    if (process.platform !== 'win32' || !settings().minimizeToMini || !server) return
+    win?.hide()
+    openMini()
   })
   guardNavigation(win)
 }
@@ -177,6 +201,9 @@ function refreshTray() {
       { label: '미니 플레이어', type: 'checkbox', checked: !!mini, enabled: canPlay, click: toggleMini, ...symbol('pip') },
       { label: '서버 바꾸기…', click: () => (focusWindow(), showConnect('change')), ...symbol('server.rack') },
       ...(isMac ? [] : ([{ label: '창을 닫으면 트레이로', type: 'checkbox', checked: settings().closeToTray, click: (i) => update({ closeToTray: i.checked }) }] as MenuItemConstructorOptions[])),
+      ...(process.platform === 'win32'
+        ? ([{ label: '최소화하면 미니 플레이어로', type: 'checkbox', checked: settings().minimizeToMini, click: (i) => update({ minimizeToMini: i.checked }) }] as MenuItemConstructorOptions[])
+        : []),
       { label: '로그인할 때 열기', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => setLoginItem(i.checked), ...symbol('person.crop.circle') },
       { type: 'separator' },
       { label: '종료', click: () => ((quitting = true), app.quit()), ...symbol('power') },
@@ -204,34 +231,108 @@ function onScreen(p: { x: number; y: number } | null) {
 }
 
 // the bar (cover, title, buttons), and the lyrics' two lines under it when shown
-// (mini.html's sizes: the bar 92px; the lyrics box 2 lines 80px, 3 lines 104px, with its margin)
-const MINI_HEIGHTS = { 0: 92, 2: 172, 3: 196 } as const
-const miniHeight = () => MINI_HEIGHTS[settings().miniLyricsLines] ?? 172
+// The mini player (mini.html: cover, title, ⏮ ⏯ ⏭) and, apart from it, the lyrics window
+// (lyrics.html: 2 or 3 lines, wrapped, its height fitted to them). While the mini player is
+// minimized the lyrics float on their own: no background, just the lines, above everything.
+// Windows: the mini player has its own taskbar button (with ⏮ ⏯ ⏭ in its preview); minimizing
+// the player window hides it and leaves the mini player there (settings.minimizeToMini).
+const MINI_HEIGHT = 92
+let lyricsWin: BrowserWindow | null = null
+const lyricsMode = () => (mini && mini.isMinimized() ? 'float' : 'panel')
+
 /** The lyrics button: 2 lines → 3 lines → off → 2 lines. */
 function cycleMiniLyrics() {
   const lines = ({ 2: 3, 3: 0, 0: 2 } as const)[settings().miniLyricsLines] ?? 2
   update({ miniLyricsLines: lines })
-  if (!mini) return
-  mini.setBounds({ ...mini.getBounds(), height: miniHeight() })
-  mini.webContents.send('mini:lyricsShown', lines)
+  mini?.webContents.send('mini:lyricsShown', lines)
+  if (!lines) return lyricsWin?.close()
+  if (lyricsWin) lyricsWin.webContents.send('lyrics:lines', lines)
+  else openLyrics()
 }
 
-function toggleMini() {
-  if (mini) return mini.close()
-  if (!server) return
-  const at = onScreen(settings().miniBounds)
-  mini = new BrowserWindow({
-    width: 360,
-    height: miniHeight(),
-    ...(at ?? {}),
+function openLyrics() {
+  if (lyricsWin || !mini || !settings().miniLyricsLines) return
+  const saved = settings().lyricsBounds
+  const m = mini.getBounds()
+  const at = onScreen(saved) ? saved! : { x: m.x, y: m.y + m.height + 8, width: 400 }
+  lyricsWin = new BrowserWindow({
+    x: at.x,
+    y: at.y,
+    width: Math.min(900, Math.max(260, at.width || 400)),
+    height: 90,
     frame: false,
-    resizable: false,
+    transparent: true, // the floating look; the panel paints its own background
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false, // its width: the ↔ buttons (a transparent window can't be resized by its edges everywhere)
     alwaysOnTop: true,
     skipTaskbar: true,
     fullscreenable: false,
     minimizable: false,
     maximizable: false,
     title: 'muzplayer',
+    webPreferences: { preload: join(PRELOAD, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  })
+  lyricsWin.setAlwaysOnTop(true, 'floating')
+  if (isMac) lyricsWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  void lyricsWin.loadFile(join(RENDERER, 'lyrics.html'))
+  lyricsWin.webContents.on('did-finish-load', () => {
+    lyricsWin?.webContents.send('lyrics:theme', colors)
+    lyricsWin?.webContents.send('lyrics:lines', settings().miniLyricsLines)
+    lyricsWin?.webContents.send('lyrics:mode', lyricsMode())
+    lyricsWin?.webContents.send('lyrics:lyric', lyric)
+  })
+  lyricsWin.on('close', () => {
+    const b = lyricsWin!.getBounds()
+    update({ lyricsBounds: { x: b.x, y: b.y, width: b.width } })
+  })
+  lyricsWin.on('closed', () => (lyricsWin = null))
+}
+
+function setLyricsMode() {
+  lyricsWin?.webContents.send('lyrics:mode', lyricsMode())
+}
+
+/** Windows: the mini player's taskbar preview has ⏮ ⏯ ⏭. */
+function thumbIcon(name: string) {
+  const img = nativeImage.createFromPath(join(RENDERER, `thumb-${name}.png`))
+  img.addRepresentation({ scaleFactor: 2, buffer: nativeImage.createFromPath(join(RENDERER, `thumb-${name}@2x.png`)).toPNG() })
+  return img
+}
+function setThumbar() {
+  if (process.platform !== 'win32' || !mini) return
+  mini.setThumbarButtons([
+    { tooltip: '이전 곡', icon: thumbIcon('prev'), click: () => send('prev') },
+    { tooltip: state?.playing ? '일시정지' : '재생', icon: thumbIcon(state?.playing ? 'pause' : 'play'), click: () => send('toggle') },
+    { tooltip: '다음 곡', icon: thumbIcon('next'), click: () => send('next') },
+  ])
+}
+
+function toggleMini() {
+  if (mini) return mini.close()
+  openMini()
+}
+
+function openMini() {
+  if (mini) {
+    if (mini.isMinimized()) mini.restore()
+    return mini.show()
+  }
+  if (!server) return
+  const at = onScreen(settings().miniBounds)
+  mini = new BrowserWindow({
+    width: 360,
+    height: MINI_HEIGHT,
+    ...(at ?? {}),
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: isMac, // Windows: its own taskbar button, grouped with the app's
+    fullscreenable: false,
+    minimizable: true, // minimized: the lyrics float on their own
+    maximizable: false,
+    title: 'muzplayer',
+    icon: join(RENDERER, 'icon.png'),
     backgroundColor: colors?.bg || '#1b1b1b',
     webPreferences: { preload: join(PRELOAD, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
@@ -240,17 +341,23 @@ function toggleMini() {
   mini.webContents.on('did-finish-load', () => {
     mini?.webContents.send('mini:theme', colors)
     mini?.webContents.send('mini:lyricsShown', settings().miniLyricsLines)
-    mini?.webContents.send('mini:lyric', lyric)
     mini?.webContents.send('mini:state', state)
+    setThumbar()
   })
+  mini.on('minimize', setLyricsMode)
+  mini.on('restore', setLyricsMode)
+  mini.on('show', setLyricsMode)
   mini.on('close', () => {
     const b = mini!.getBounds()
     update({ miniBounds: { x: b.x, y: b.y }, mini: quitting }) // open again next time only if open at quit
+    lyricsWin?.close()
   })
   mini.on('closed', () => {
     mini = null
     refreshTray()
   })
+  mini.once('ready-to-show', openLyrics)
+  setTimeout(openLyrics, 500) // ready-to-show may have passed for a small page
   refreshTray()
 }
 
@@ -460,9 +567,12 @@ function ipc() {
   ipcMain.on('muz:state', (e, s: PlayerState) => {
     if (e.sender !== win?.webContents) return
     // the cover comes only when it changes (the web app's native.ts, server 0.84 and later)
+    const wasPlaying = state?.playing
     state = { ...s, cover: typeof s.cover === 'string' && s.cover.startsWith('data:image/') ? s.cover : state?.cover }
     refreshTray()
     mini?.webContents.send('mini:state', state)
+    keepAwake(!!state.playing)
+    if (wasPlaying !== state.playing) setThumbar()
     if (win) win.setProgressBar(s.duration > 0 && s.playing ? Math.min(1, s.position / s.duration) : -1)
   })
   // the mini player's buttons
@@ -472,18 +582,39 @@ function ipc() {
     else if (cmd === 'open') focusWindow()
     else if (cmd === 'close') mini?.close()
     else if (cmd === 'lyrics') cycleMiniLyrics()
+    else if (cmd === 'minimize') mini?.minimize()
+  })
+  // the lyrics window: its height fitted to its lines, its width (↔), back to the mini player, off
+  ipcMain.on('lyrics:height', (e, h: number) => {
+    if (!lyricsWin || e.sender !== lyricsWin.webContents || !Number.isFinite(h)) return
+    const [w] = lyricsWin.getContentSize()
+    lyricsWin.setContentSize(w, Math.round(Math.min(420, Math.max(40, h))))
+  })
+  ipcMain.on('lyrics:command', (e, cmd: string) => {
+    if (!lyricsWin || e.sender !== lyricsWin.webContents) return
+    if (cmd === 'restore') openMini()
+    else if (cmd === 'wider' || cmd === 'narrower') {
+      const b = lyricsWin.getBounds()
+      lyricsWin.setBounds({ ...b, width: Math.min(900, Math.max(260, b.width + (cmd === 'wider' ? 80 : -80))) })
+      lyricsWin.webContents.send('lyrics:resized')
+    } else if (cmd === 'close') {
+      update({ miniLyricsLines: 0 })
+      mini?.webContents.send('mini:lyricsShown', 0)
+      lyricsWin.close()
+    }
   })
   // the page's lyrics line and theme colours (the mini player shows them), and its mini player button
   ipcMain.on('muz:lyric', (e, l: Lyric) => {
     if (e.sender !== win?.webContents) return
     lyric = l && typeof l === 'object' ? { prev: String(l.prev ?? ''), now: String(l.now ?? ''), next: String(l.next ?? ''), synced: !!l.synced } : null
-    mini?.webContents.send('mini:lyric', lyric)
+    lyricsWin?.webContents.send('lyrics:lyric', lyric)
   })
   ipcMain.on('muz:theme', (e, c: Record<string, string>) => {
     if (e.sender !== win?.webContents || !c || typeof c !== 'object') return
     // colours only (#hex, rgb(), oklch()…): the mini page puts them in its CSS
     colors = Object.fromEntries(Object.entries(c).filter(([k, v]) => /^[a-z0-9-]{1,20}$/.test(k) && typeof v === 'string' && /^[#a-z0-9(),.%\s/-]{1,60}$/i.test(v)))
     mini?.webContents.send('mini:theme', colors)
+    lyricsWin?.webContents.send('lyrics:theme', colors)
     if (colors.bg) mini?.setBackgroundColor(colors.bg)
   })
   ipcMain.on('muz:mini', (e) => {

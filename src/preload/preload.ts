@@ -4,14 +4,25 @@ import { contextBridge, ipcRenderer } from 'electron'
 //  - on the server's web app: window.muzNative (src/native.ts there reports what plays and runs
 //    the tray's and shortcuts' commands);
 //  - on the connection screen: window.muzConnect;
-//  - in the mini player: window.muzMini.
+//  - in the mini player: window.muzMini;
+//  - in the lyrics window beside it: window.muzLyrics.
 // Nothing else of Node or Electron reaches the pages (contextIsolation, sandbox).
 
 type Command = 'toggle' | 'next' | 'prev'
 
-if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
+if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html')) {
+  contextBridge.exposeInMainWorld('muzLyrics', {
+    command: (cmd: 'restore' | 'close' | 'wider' | 'narrower') => ipcRenderer.send('lyrics:command', cmd),
+    height: (h: number) => ipcRenderer.send('lyrics:height', h),
+    onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('lyrics:lyric', (_e, l) => handler(l)),
+    onLines: (handler: (lines: number) => void) => ipcRenderer.on('lyrics:lines', (_e, n) => handler(n)),
+    onMode: (handler: (mode: 'panel' | 'float') => void) => ipcRenderer.on('lyrics:mode', (_e, m) => handler(m)),
+    onTheme: (handler: (c: Record<string, string> | null) => void) => ipcRenderer.on('lyrics:theme', (_e, c) => handler(c)),
+    onResized: (handler: () => void) => ipcRenderer.on('lyrics:resized', () => handler()),
+  })
+} else if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
   contextBridge.exposeInMainWorld('muzMini', {
-    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics') => ipcRenderer.send('mini:command', cmd),
+    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics' | 'minimize') => ipcRenderer.send('mini:command', cmd),
     onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
     onLyricsShown: (handler: (lines: number) => void) => ipcRenderer.on('mini:lyricsShown', (_e, lines) => handler(lines)),
