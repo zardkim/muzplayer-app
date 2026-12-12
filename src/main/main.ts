@@ -25,6 +25,9 @@ let mini: BrowserWindow | null = null
 let tray: Tray | null = null
 let server: Probe | null = null // the server the window shows
 let state: PlayerState | null = null // what the web app last told us (src/native.ts on the server)
+type Lyric = { now: string; next: string; synced: boolean } | null
+let lyric: Lyric = null // the line being sung and the next (server 0.85.1 and later)
+let colors: Record<string, string> | null = null // the page's theme, for the mini player
 let quitting = false
 // opened at login: only the tray / menu bar icon, no window
 const openedHidden = process.argv.includes('--hidden') || (isMac && app.getLoginItemSettings().wasOpenedAtLogin)
@@ -200,13 +203,22 @@ function onScreen(p: { x: number; y: number } | null) {
   return screen.getAllDisplays().some(({ workArea: a }) => p.x >= a.x - 40 && p.y >= a.y - 20 && p.x < a.x + a.width - 80 && p.y < a.y + a.height - 40) ? p : null
 }
 
+// the bar (cover, title, buttons), and the lyrics' two lines under it when shown
+const miniHeight = () => (settings().miniLyrics ? 148 : 92)
+function toggleMiniLyrics() {
+  update({ miniLyrics: !settings().miniLyrics })
+  if (!mini) return
+  mini.setBounds({ ...mini.getBounds(), height: miniHeight() })
+  mini.webContents.send('mini:lyricsShown', settings().miniLyrics)
+}
+
 function toggleMini() {
   if (mini) return mini.close()
   if (!server) return
   const at = onScreen(settings().miniBounds)
   mini = new BrowserWindow({
     width: 360,
-    height: 92,
+    height: miniHeight(),
     ...(at ?? {}),
     frame: false,
     resizable: false,
@@ -216,12 +228,17 @@ function toggleMini() {
     minimizable: false,
     maximizable: false,
     title: 'muzplayer',
-    backgroundColor: '#1b1b1b',
+    backgroundColor: colors?.bg || '#1b1b1b',
     webPreferences: { preload: join(PRELOAD, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
   if (isMac) mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   void mini.loadFile(join(RENDERER, 'mini.html'))
-  mini.webContents.on('did-finish-load', () => mini?.webContents.send('mini:state', state))
+  mini.webContents.on('did-finish-load', () => {
+    mini?.webContents.send('mini:theme', colors)
+    mini?.webContents.send('mini:lyricsShown', settings().miniLyrics)
+    mini?.webContents.send('mini:lyric', lyric)
+    mini?.webContents.send('mini:state', state)
+  })
   mini.on('close', () => {
     const b = mini!.getBounds()
     update({ miniBounds: { x: b.x, y: b.y }, mini: quitting }) // open again next time only if open at quit
@@ -450,6 +467,23 @@ function ipc() {
     if (cmd === 'toggle' || cmd === 'next' || cmd === 'prev') send(cmd)
     else if (cmd === 'open') focusWindow()
     else if (cmd === 'close') mini?.close()
+    else if (cmd === 'lyrics') toggleMiniLyrics()
+  })
+  // the page's lyrics line and theme colours (the mini player shows them), and its mini player button
+  ipcMain.on('muz:lyric', (e, l: Lyric) => {
+    if (e.sender !== win?.webContents) return
+    lyric = l && typeof l === 'object' ? { now: String(l.now ?? ''), next: String(l.next ?? ''), synced: !!l.synced } : null
+    mini?.webContents.send('mini:lyric', lyric)
+  })
+  ipcMain.on('muz:theme', (e, c: Record<string, string>) => {
+    if (e.sender !== win?.webContents || !c || typeof c !== 'object') return
+    // colours only (#hex, rgb(), oklch()…): the mini page puts them in its CSS
+    colors = Object.fromEntries(Object.entries(c).filter(([k, v]) => /^[a-z0-9-]{1,20}$/.test(k) && typeof v === 'string' && /^[#a-z0-9(),.%\s/-]{1,60}$/i.test(v)))
+    mini?.webContents.send('mini:theme', colors)
+    if (colors.bg) mini?.setBackgroundColor(colors.bg)
+  })
+  ipcMain.on('muz:mini', (e) => {
+    if (e.sender === win?.webContents) toggleMini()
   })
 }
 

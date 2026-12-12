@@ -21,6 +21,7 @@ export interface Settings {
   shortcuts: Shortcuts
   mini: boolean // the mini player was open at quit: open it again
   miniBounds: { x: number; y: number } | null
+  miniLyrics: boolean // the mini player shows the line being sung under it
   trustedCerts: Record<string, string> // host -> certificate fingerprint the user trusted (self-signed LAN https)
 }
 
@@ -38,6 +39,7 @@ const DEFAULTS: Settings = {
   shortcuts: DEFAULT_SHORTCUTS,
   mini: false,
   miniBounds: null,
+  miniLyrics: true,
   trustedCerts: {},
 }
 

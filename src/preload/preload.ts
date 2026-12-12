@@ -11,8 +11,11 @@ type Command = 'toggle' | 'next' | 'prev'
 
 if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
   contextBridge.exposeInMainWorld('muzMini', {
-    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close') => ipcRenderer.send('mini:command', cmd),
+    command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics') => ipcRenderer.send('mini:command', cmd),
     onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
+    onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
+    onLyricsShown: (handler: (on: boolean) => void) => ipcRenderer.on('mini:lyricsShown', (_e, on) => handler(on)),
+    onTheme: (handler: (c: Record<string, string> | null) => void) => ipcRenderer.on('mini:theme', (_e, c) => handler(c)),
   })
 } else if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('muzConnect', {
@@ -32,6 +35,10 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
     arch: process.arch, // which Mac zip an update takes
     /** What plays now (the tray's tooltip and menu, the taskbar's progress, the mini player). */
     state: (s: { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string }) => ipcRenderer.send('muz:state', s),
+    /** Since 0.6.0: the mini player's lyrics and colours, and opening it from the page. */
+    lyric: (l: { now: string; next: string; synced: boolean } | null) => ipcRenderer.send('muz:lyric', l),
+    theme: (colors: Record<string, string>) => ipcRenderer.send('muz:theme', colors),
+    toggleMini: () => ipcRenderer.send('muz:mini'),
     // downloads the installer (a Mac: the zip) at this address (the server's latest release), installs
     // it and restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0 (a Mac: 0.5.0).
     ...(updates
