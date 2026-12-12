@@ -316,6 +316,10 @@ function setLyricsMode() {
 const style = () => settings().lyricsStyle
 const SIZES = ['80%', '100%', '120%', '140%', '170%']
 const COLORS: [string, string][] = [['theme', '테마색'], ['#ffd43b', '노랑'], ['#4dabf7', '하늘'], ['#f783ac', '분홍'], ['#69db7c', '초록'], ['#ffffff', '흰색']]
+// gradients (lyrics.html GRADIENTS): across the line being sung
+const GRADIENTS: [string, string][] = [['grad:theme', '테마색 그라데이션'], ['grad:sunset', '노을 (주황 → 분홍)'], ['grad:ocean', '바다 (하늘 → 보라)'], ['grad:aurora', '오로라 (초록 → 파랑)'], ['grad:rainbow', '무지개']]
+// beside the mini player: how much of the lyrics' background shows; 0 = the lines only, as when floating
+const PANEL_ALPHAS: [number, string][] = [[1, '불투명'], [0.5, '반투명 (50%)'], [0.2, '80% 투명'], [0.05, '95% 투명'], [0, '없음 (글자만)']]
 
 function setStyle(change: Partial<LyricsStyle>) {
   const was = style()
@@ -371,8 +375,16 @@ function lyricsMenuItems(): MenuItemConstructorOptions[] {
     { type: 'separator' },
     { label: '글자 크기', submenu: SIZES.map((label, n) => ({ label, type: 'radio' as const, checked: s.size === n, click: () => setStyle({ size: n }) })) },
     { label: '투명도', submenu: ([[1, '불투명'], [0.8, '80%'], [0.6, '60%'], [0.4, '40%']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.opacity === v, click: () => setStyle({ opacity: v }) })) },
+    { label: '배경 투명도', submenu: PANEL_ALPHAS.map(([v, label]) => ({ label, type: 'radio' as const, checked: s.panelAlpha === v, click: () => setStyle({ panelAlpha: v }) })) },
     { label: '떠 있을 때 배경', submenu: ([[0, '없음'], [1, '옅게'], [2, '진하게']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.backdrop === v, click: () => setStyle({ backdrop: v }) })) },
-    { label: '강조색', submenu: COLORS.map(([v, label]) => ({ label, type: 'radio' as const, checked: s.color === v, click: () => setStyle({ color: v }) })) },
+    {
+      label: '강조색',
+      submenu: [
+        ...COLORS.map(([v, label]) => ({ label, type: 'radio' as const, checked: s.color === v, click: () => setStyle({ color: v }) })),
+        { type: 'separator' as const },
+        ...GRADIENTS.map(([v, label]) => ({ label, type: 'radio' as const, checked: s.color === v, click: () => setStyle({ color: v }) })),
+      ],
+    },
     { type: 'separator' },
     { label: '가사 없으면 숨기기', type: 'checkbox', checked: s.hideNoLyrics, click: (i) => setStyle({ hideNoLyrics: i.checked }) },
     { label: '일시정지 중 숨기기', type: 'checkbox', checked: s.hidePaused, click: (i) => setStyle({ hidePaused: i.checked }) },

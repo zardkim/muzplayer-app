@@ -11,7 +11,7 @@
      colour, backdrop, along the bottom, locked) comes from the right-click menu or the tray's. -->
 <style>
   :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --accent: #e5484d;
-    --hl: var(--accent); --scale: 1; --backdrop: transparent; }
+    --hl: var(--accent); --scale: 1; --backdrop: transparent; --panel-alpha: 1; --grad: none; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
@@ -21,7 +21,11 @@
   .bottom .box { text-align: center; padding: 10px 56px; }
 
   /* panel: beside the mini player, its colours */
-  .panel .box { background: var(--surface); color: var(--ink); }
+  .panel .box { background: color-mix(in srgb, var(--surface) calc(var(--panel-alpha) * 100%), transparent); color: var(--ink); }
+  /* its background (almost) gone: the lines as when floating, white with a shadow */
+  .panel.clear .line { text-shadow: 0 0 2px rgba(0, 0, 0, .95), 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); }
+  .panel.clear .side, .panel.clear .none { color: #ffffff; opacity: .88; font-weight: 600; }
+  .panel.clear:not(.locked) .box:hover { background: rgba(0, 0, 0, .35); }
   .panel .now { color: var(--hl); font-size: calc(17px * var(--scale)); line-height: 1.45; font-weight: 700; }
   .panel .side { color: var(--muted); font-size: calc(14px * var(--scale)); line-height: 1.5; }
   .panel .none { color: var(--muted); font-size: calc(14px * var(--scale)); line-height: 1.5; }
@@ -33,6 +37,10 @@
   .float .now { color: var(--hl); font-size: calc(22px * var(--scale)); line-height: 1.4; font-weight: 800; }
   .float .side { color: #ffffff; opacity: .88; font-size: calc(16px * var(--scale)); line-height: 1.45; font-weight: 600; }
   .float .none { display: none; }
+
+  /* a gradient across the line being sung (its shadow from a filter: a text-shadow would show through) */
+  body.grad .line.now { background-image: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; }
+  body.grad.float .line.now, body.grad.clear .line.now { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .9)) drop-shadow(0 0 3px rgba(0, 0, 0, .7)); }
 
   /* on hover: back to the mini player, lock, size, along the bottom, width, the menu, off */
   .tools { position: absolute; top: 6px; right: 6px; display: none; gap: 2px; -webkit-app-region: no-drag; }
@@ -80,6 +88,14 @@
   $('unlock').addEventListener('mouseenter', () => api.interactive(true))
   $('unlock').addEventListener('mouseleave', () => api.interactive(false))
 
+  // the gradients (main.ts GRADIENTS names them in the menu)
+  const GRADIENTS = {
+    theme: 'linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #ffffff))',
+    sunset: 'linear-gradient(90deg, #ffb347, #ff5f6d 55%, #ff4fa0)',
+    ocean: 'linear-gradient(90deg, #4facfe, #7f7fd5 55%, #c471f5)',
+    aurora: 'linear-gradient(90deg, #43e97b, #38f9d7 50%, #4facfe)',
+    rainbow: 'linear-gradient(90deg, #ff6b6b, #ffd93d 25%, #6bcb77 50%, #4d96ff 75%, #c77dff)',
+  }
   let lines = 2
   let last = null
   let mode = 'panel'
@@ -104,9 +120,15 @@
     b.toggle('float', mode === 'float')
     b.toggle('locked', !!style.locked)
     b.toggle('bottom', !!style.bottom)
+    const alpha = style.panelAlpha ?? 1
+    b.toggle('clear', mode !== 'float' && alpha <= 0.2)
+    const grad = GRADIENTS[String(style.color || '').replace('grad:', '')]
+    b.toggle('grad', !!(String(style.color || '').startsWith('grad:') && grad))
     const root = document.documentElement.style
     root.setProperty('--scale', String([0.8, 1, 1.2, 1.4, 1.7][style.size ?? 1] ?? 1))
-    root.setProperty('--hl', style.color && style.color !== 'theme' ? style.color : 'var(--accent)')
+    root.setProperty('--panel-alpha', String(alpha))
+    root.setProperty('--grad', grad || 'none')
+    root.setProperty('--hl', style.color && style.color.startsWith('#') ? style.color : 'var(--accent)')
     root.setProperty('--backdrop', ['transparent', 'rgba(0,0,0,.28)', 'rgba(0,0,0,.6)'][style.backdrop ?? 0] ?? 'transparent')
     $('bottomBtn').title = style.bottom ? '원래 자리로' : '화면 아래 가로로'
     setTimeout(fit, 30)

@@ -18,14 +18,15 @@ export interface LyricsStyle {
   size: number // 0..4: the text's size, 80% … 170%
   opacity: number // the whole window: 1, 0.8, 0.6, 0.4
   backdrop: 0 | 1 | 2 // floating: no background, a light one, a dark one (to read over a busy screen)
-  color: string // the line being sung: 'theme' (the page's accent) or a #hex
+  panelAlpha: number // beside the mini player: how much of its background shows (1 … 0.05; 0: the lines only)
+  color: string // the line being sung: 'theme' (the page's accent), a #hex, or 'grad:<name>' (a gradient)
   locked: boolean // clicks go through it to what is under (a small unlock button shows on hover)
   hideNoLyrics: boolean // hidden while the song has no synced lyrics
   hidePaused: boolean // hidden while paused
   bottom: boolean // laid along the bottom of the screen, wide and centred
 }
 
-export const DEFAULT_LYRICS_STYLE: LyricsStyle = { size: 1, opacity: 1, backdrop: 0, color: 'theme', locked: false, hideNoLyrics: true, hidePaused: false, bottom: false }
+export const DEFAULT_LYRICS_STYLE: LyricsStyle = { size: 1, opacity: 1, backdrop: 0, panelAlpha: 1, color: 'theme', locked: false, hideNoLyrics: true, hidePaused: false, bottom: false }
 
 export interface Settings {
   servers: string[] // the one server's origin ("http://192.168.0.10:8000"); a list for older settings files
