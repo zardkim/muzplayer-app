@@ -41,18 +41,30 @@
 
 ### Mac
 
-1. 내 맥에 맞는 zip을 받습니다. 애플 메뉴 → 이 Mac에 관하여에서 확인합니다.
-   - 인텔 맥: `muzplayer-<버전>-mac-x64.zip`
-   - M 칩 맥(Apple M…): `muzplayer-<버전>-mac-arm64.zip`
-2. zip을 풀고 `muzplayer.app`을 **응용 프로그램** 폴더로 옮깁니다.
-3. **처음 실행하기 전에** 터미널에서 한 번 실행합니다. 서명하지 않은 개인용 앱이라, 하지 않으면 "손상되었습니다"라며 열리지 않습니다.
+1. 내 맥에 맞는 dmg를 받습니다. 애플 메뉴 → 이 Mac에 관하여에서 확인합니다.
+   - 인텔 맥: `muzplayer-<버전>-mac-x64.dmg`
+   - M 칩 맥(Apple M…): `muzplayer-<버전>-mac-arm64.dmg`
+2. dmg를 열고, 창 안의 `muzplayer`를 옆의 **Applications**(응용 프로그램) 폴더로 끌어 놓습니다.
+3. **처음 실행하기 전에** 터미널에서 한 번 실행합니다. Apple 인증을 받지 않은 개인용 앱이라, 하지 않으면 열리지 않습니다.
 
    ```bash
-   xattr -cr /Applications/muzplayer.app                      # 인터넷에서 받은 표시 지우기
-   codesign --force --deep -s - /Applications/muzplayer.app   # M 칩 맥만: 이 맥에서 서명
+   xattr -cr /Applications/muzplayer.app   # 인터넷에서 받은 표시 지우기
    ```
 
+   터미널 대신, 한 번 열어 본 뒤 **시스템 설정 → 개인정보 보호 및 보안**의 **그래도 열기**를 눌러도 됩니다.
 4. 앱을 열고 서버 주소를 넣습니다.
+
+<details>
+<summary>zip으로 설치하기</summary>
+
+`muzplayer-<버전>-mac-x64.zip`이나 `-mac-arm64.zip`을 풀어 `muzplayer.app`을 **응용 프로그램** 폴더로 옮기고, 처음 실행하기 전에 터미널에서 실행합니다(zip의 앱은 서명되어 있지 않습니다).
+
+```bash
+xattr -cr /Applications/muzplayer.app                      # 인터넷에서 받은 표시 지우기
+codesign --force --deep -s - /Applications/muzplayer.app   # M 칩 맥만: 이 맥에서 서명
+```
+
+</details>
 
 그 다음 버전부터는 앱 안의 **지금 업데이트**로 받습니다. 이때는 3의 명령도 앱이 알아서 합니다.
 
@@ -96,6 +108,7 @@ docker run --rm -v "$PWD":/project -w /project electronuserland/builder:wine \
 - `npm run dist`: Windows 설치 파일(NSIS)과 zip
 - `npm run dist:mac-zip`: Mac zip(인텔·M 칩). 리눅스에서는 서명할 수 없어서 서명 없이 만듭니다
 - 맥에서 직접 빌드하면(`npm run dist:mac`) 인증서 없이 ad-hoc 서명까지 되어, 그 맥에서는 바로 열립니다
+- Mac dmg(인텔·M 칩)는 GitHub의 macOS 빌드 서버가 만듭니다(`.github/workflows/mac-dmg.yml`, ad-hoc 서명). GitHub에 릴리즈를 올리면 그 릴리즈에 자동으로 붙고, 지난 릴리즈는 Actions → Mac dmg → Run workflow에 태그를 넣어 만듭니다
 
 ### 구조
 
