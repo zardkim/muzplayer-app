@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   dmg:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       CSC_IDENTITY_AUTO_DISCOVERY: "false" # no certificate: ad-hoc only
