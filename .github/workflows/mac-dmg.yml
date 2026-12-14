@@ -1,0 +1,47 @@
+# The Mac disk images (.dmg, Intel and M chip), built on a Mac: electron-builder's dmg needs macOS
+# (hdiutil, sips), and there the app is ad-hoc signed as well (electron-builder.yml: identity "-"),
+# so an M-chip Mac needs no codesign of its own. Added to the release that was published, or to the
+# release of the tag given by hand (Actions → Mac dmg → Run workflow). The Windows installer and the
+# Mac zips (what the app's own update takes) are still built on Linux (README: 설치 파일 만들기).
+name: Mac dmg
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "the release's tag, e.g. v0.7.4"
+        required: true
+
+permissions:
+  contents: write # to add the dmg files to the release
+
+jobs:
+  dmg:
+    runs-on: macos-14
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false" # no certificate: ad-hoc only
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --mac dmg --x64 --arm64 --publish never
+      - name: Check the images
+        run: |
+          for f in release/*.dmg; do
+            hdiutil verify "$f"
+            mnt=$(hdiutil attach -nobrowse -readonly "$f" | tail -1 | cut -f3-)
+            codesign --verify --deep "$mnt/muzplayer.app" && echo "signed (ad-hoc): $f"
+            test -L "$mnt/Applications"
+            hdiutil detach "$mnt"
+          done
+      - run: gh release upload "$TAG" release/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
