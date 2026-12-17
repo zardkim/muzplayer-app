@@ -27,6 +27,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
 } else if (location.protocol === 'file:' && location.pathname.endsWith('/mini.html')) {
   contextBridge.exposeInMainWorld('muzMini', {
     command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics' | 'minimize' | 'video') => ipcRenderer.send('mini:command', cmd),
+    seek: (seconds: number) => ipcRenderer.send('mini:seek', seconds),
     onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
     onBars: (handler: (b: unknown) => void) => ipcRenderer.on('mini:bars', (_e, b) => handler(b)),
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
@@ -74,6 +75,12 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
           },
         }
       : {}),
+    /** Since 0.7.8: the mini player's time line was pressed: go there (seconds; in a book, of the whole
+     *  book). The page says it can in state(): seekable. */
+    onSeek: (handler: (seconds: number) => void) => {
+      ipcRenderer.removeAllListeners('muz:seek')
+      ipcRenderer.on('muz:seek', (_e, seconds: number) => handler(seconds))
+    },
     /** Commands from the tray and the global shortcuts. */
     onCommand: (handler: (cmd: Command) => void) => {
       ipcRenderer.removeAllListeners('muz:command')

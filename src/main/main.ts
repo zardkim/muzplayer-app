@@ -13,7 +13,7 @@ import { DEFAULT_SHORTCUTS, normalizeServer, settings, update, type LyricsStyle,
 // and the connection screen. docs/windows_app_plan.md in the muzplayer repository has the plan.
 
 type Command = 'toggle' | 'next' | 'prev' | 'video'
-interface PlayerState { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string; video?: boolean }
+interface PlayerState { title: string; artist: string; playing: boolean; position: number; duration: number; cover?: string; video?: boolean; seekable?: boolean }
 
 const isMac = process.platform === 'darwin'
 const TRAY = isMac ? '메뉴 막대' : '트레이'
@@ -786,6 +786,10 @@ function ipc() {
     else if (cmd === 'close') mini?.close()
     else if (cmd === 'lyrics') cycleMiniLyrics()
     else if (cmd === 'minimize') mini?.minimize()
+  })
+  ipcMain.on('mini:seek', (e, seconds: number) => {
+    if (e.sender !== mini?.webContents || !server || !state?.seekable || !Number.isFinite(seconds)) return
+    win?.webContents.send('muz:seek', Math.min(state.duration, Math.max(0, seconds)))
   })
   // the lyrics window: its height fitted to its lines, its width (↔), back to the mini player, off
   ipcMain.on('lyrics:height', (e, h: number) => {
