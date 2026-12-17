@@ -17,6 +17,7 @@ export interface Shortcuts {
 export interface LyricsStyle {
   size: number // 0..4: the text's size, 80% … 170%
   opacity: number // the whole window: 1, 0.8, 0.6, 0.4
+  floatMinimized: boolean // while the mini player is minimized: the lines only, floating (off: the window stays as it is)
   backdrop: 0 | 1 | 2 // floating: no background, a light one, a dark one (to read over a busy screen)
   panelAlpha: number // beside the mini player: how much of its background shows (1 … 0.05; 0: the lines only)
   color: string // the line being sung: 'theme' (the page's accent), a #hex, or 'grad:<name>' (a gradient)
@@ -26,7 +27,7 @@ export interface LyricsStyle {
   bottom: boolean // laid along the bottom of the screen, wide and centred
 }
 
-export const DEFAULT_LYRICS_STYLE: LyricsStyle = { size: 1, opacity: 1, backdrop: 0, panelAlpha: 1, color: 'theme', locked: false, hideNoLyrics: true, hidePaused: false, bottom: false }
+export const DEFAULT_LYRICS_STYLE: LyricsStyle = { size: 1, opacity: 1, floatMinimized: false, backdrop: 0, panelAlpha: 1, color: 'theme', locked: false, hideNoLyrics: true, hidePaused: false, bottom: false }
 
 export interface Settings {
   servers: string[] // the one server's origin ("http://192.168.0.10:8000"); a list for older settings files
@@ -38,6 +39,7 @@ export interface Settings {
   miniBounds: { x: number; y: number; width?: number; height?: number } | null // its place and the size it was given
   miniLyricsLines: 0 | 2 | 3 // the lyrics window beside the mini player: off, the line sung and the next, or with the one before too
   lyricsBounds: { x: number; y: number; width: number } | null // where the lyrics window was
+  lyricsBottom: { x: number; y: number; width: number } | null // along the bottom of the screen: where it was dragged to there (y: its bottom edge)
   minimizeToMini: boolean // Windows: minimizing the player hides it and leaves the mini player (in the taskbar)
   lyricsStyle: LyricsStyle
   trustedCerts: Record<string, string> // host -> certificate fingerprint the user trusted (self-signed LAN https)
@@ -59,6 +61,7 @@ const DEFAULTS: Settings = {
   miniBounds: null,
   miniLyricsLines: 2,
   lyricsBounds: null,
+  lyricsBottom: null,
   minimizeToMini: process.platform === 'win32',
   lyricsStyle: DEFAULT_LYRICS_STYLE,
   trustedCerts: {},

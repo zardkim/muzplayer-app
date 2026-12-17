@@ -264,8 +264,9 @@ function onScreen<T extends { x: number; y: number }>(p: T | null): T | null {
 
 // the bar (cover, title, buttons), and the lyrics' two lines under it when shown
 // The mini player (mini.html: cover, title, ⏮ ⏯ ⏭) and, apart from it, the lyrics window
-// (lyrics.html: 2 or 3 lines, wrapped, its height fitted to them). While the mini player is
-// minimized the lyrics float on their own: no background, just the lines, above everything.
+// (lyrics.html: 2 or 3 lines, wrapped, its height fitted to them). Minimizing the mini player
+// leaves the lyrics window as it is; with lyricsStyle.floatMinimized it floats then instead: no
+// background, just the lines, above everything.
 // Windows: the mini player has its own taskbar button (with ⏮ ⏯ ⏭ in its preview); minimizing
 // the player window hides it and leaves the mini player there (settings.minimizeToMini).
 const MINI_HEIGHT = 92
@@ -275,10 +276,16 @@ const MINI_MAX = { width: 640, height: 200 }
 const LYRICS_MIN = 260
 const lyricsMax = () => (style().bottom ? 1800 : 900)
 let lyricsWin: BrowserWindow | null = null
-// where the lyrics window was put (dragged, or along the bottom): kept here as it moves, and used
-// whenever its height changes or it shows again, so a new song never moves it back (lyricsBounds: across starts)
-let lyricsAt: { x: number; y: number } | null = null
-const lyricsMode = () => (mini && mini.isMinimized() ? 'float' : 'panel')
+// Where the lyrics window was put and how wide: the one source for it. Whatever fits its height, locks
+// it or shows it again sets the window from here, never from where the system says it is (on Windows
+// at 125% or 150% that reads back rounded, and each time a little off). y: its top; along the bottom
+// of the screen its bottom edge, as it grows upwards there. Only a drag changes it.
+type Place = { x: number; y: number; width: number }
+let lyricsPlace: Place | null = null
+let lyricsHeight = 90
+let lyricsSetting = false // the window is being set from lyricsPlace: its move events are not a drag
+let lyricsSet: Electron.Rectangle | null = null // what it read back as then
+const lyricsMode = () => (style().floatMinimized && mini?.isMinimized() ? 'float' : 'panel')
 
 /** The lyrics button: 2 lines → 3 lines → off → 2 lines. */
 function cycleMiniLyrics() {
@@ -295,11 +302,14 @@ function openLyrics() {
   const saved = settings().lyricsBounds
   const m = mini.getBounds()
   const at = onScreen(saved) ? saved! : { x: m.x, y: m.y + m.height + 8, width: 400 }
+  lyricsPlace = { x: at.x, y: at.y, width: Math.min(900, Math.max(LYRICS_MIN, at.width || 400)) }
+  lyricsHeight = 90
+  lyricsSet = null
   lyricsWin = new BrowserWindow({
     x: at.x,
     y: at.y,
-    width: Math.min(900, Math.max(260, at.width || 400)),
-    height: 90,
+    width: lyricsPlace.width,
+    height: lyricsHeight,
     frame: false,
     transparent: true, // the floating look; the panel paints its own background
     backgroundColor: '#00000000',
@@ -322,30 +332,47 @@ function openLyrics() {
     lyricsWin?.webContents.send('lyrics:mode', lyricsMode())
     lyricsWin?.webContents.send('lyrics:lyric', lyric)
     applyStyle()
-    if (style().bottom) placeLyrics()
+    if (style().bottom) placeLyrics(true)
   })
-  lyricsAt = { x: at.x, y: at.y }
-  const keepPlace = (save: boolean) => {
-    if (!lyricsWin) return
-    const b = lyricsWin.getBounds()
-    lyricsAt = { x: b.x, y: b.y }
-    // along the bottom: where it was before stays kept, to go back to
-    if (save && !style().bottom) update({ lyricsBounds: { x: b.x, y: b.y, width: b.width } })
-  }
-  lyricsWin.on('move', () => keepPlace(false)) // while dragged
-  lyricsWin.on('moved', () => keepPlace(true)) // let go: remembered for next time too
-  lyricsWin.on('close', () => keepPlace(true))
+  lyricsWin.on('move', lyricsMoved) // while dragged
+  lyricsWin.on('moved', () => (lyricsMoved(), saveLyricsPlace())) // let go: remembered for next time too
+  lyricsWin.on('close', saveLyricsPlace)
   lyricsWin.on('closed', () => (lyricsWin = null))
 }
 
-function resizeLyrics(by: number) {
-  if (!lyricsWin) return
+/** Puts the window at lyricsPlace, as high as its lines. */
+function setLyricsBounds() {
+  if (!lyricsWin || !lyricsPlace) return
+  const { x, y, width } = lyricsPlace
+  lyricsSetting = true
+  lyricsWin.setBounds({ x, y: style().bottom ? y - lyricsHeight : y, width, height: lyricsHeight })
+  lyricsSetting = false
+  lyricsSet = lyricsWin.getBounds()
+}
+
+/** The window moved: dragged, unless it is only where setLyricsBounds put it. */
+function lyricsMoved() {
+  if (!lyricsWin || !lyricsPlace || lyricsSetting) return
   const b = lyricsWin.getBounds()
-  const width = Math.min(lyricsMax(), Math.max(LYRICS_MIN, b.width + by))
-  // along the bottom it stays centred
-  const x = style().bottom ? b.x - Math.round((width - b.width) / 2) : b.x
-  lyricsWin.setBounds({ ...b, x, width })
-  lyricsAt = { x, y: b.y }
+  if (lyricsSet && b.x === lyricsSet.x && b.y === lyricsSet.y) return
+  // locked it can't be dragged: moved by the system (a screen asleep), its place stays what it was
+  if (style().locked && onScreen(lyricsPlace)) return
+  lyricsSet = null
+  lyricsPlace = { ...lyricsPlace, x: b.x, y: style().bottom ? b.y + b.height : b.y }
+}
+
+function saveLyricsPlace() {
+  if (lyricsPlace) update(style().bottom ? { lyricsBottom: lyricsPlace } : { lyricsBounds: lyricsPlace })
+}
+
+/** Its width, between the limits; along the bottom it stays centred on where it was. */
+function resizeLyrics(by: number) {
+  if (!lyricsWin || !lyricsPlace) return
+  const width = Math.min(lyricsMax(), Math.max(LYRICS_MIN, lyricsPlace.width + by))
+  const x = style().bottom ? lyricsPlace.x - Math.round((width - lyricsPlace.width) / 2) : lyricsPlace.x
+  lyricsPlace = { ...lyricsPlace, x, width }
+  setLyricsBounds()
+  saveLyricsPlace()
   lyricsWin.webContents.send('lyrics:resized')
 }
 
@@ -370,14 +397,11 @@ const PANEL_ALPHAS: [number, string][] = [[1, '불투명'], [0.5, '반투명 (50
 
 function setStyle(change: Partial<LyricsStyle>) {
   const was = style()
-  if (change.bottom && !was.bottom && lyricsWin) {
-    // keep where it was, to go back to
-    const b = lyricsWin.getBounds()
-    update({ lyricsBounds: { x: b.x, y: b.y, width: b.width } })
-  }
+  lyricsMoved() // locked where it is now
+  saveLyricsPlace() // along the bottom: where it was before stays kept, to go back to
   update({ lyricsStyle: { ...was, ...change } })
-  applyStyle()
   if (change.bottom !== undefined && change.bottom !== was.bottom) placeLyrics()
+  applyStyle()
   refreshTray()
 }
 
@@ -387,23 +411,27 @@ function applyStyle() {
   lyricsWin.setOpacity(s.opacity)
   lyricsWin.setIgnoreMouseEvents(s.locked, { forward: true }) // locked: clicks go to what is under it
   lyricsWin.webContents.send('lyrics:style', s)
+  setLyricsMode()
   lyricsVisibility()
 }
 
-/** Along the bottom of its screen (wide, centred), or back where it was. */
-function placeLyrics() {
-  if (!lyricsWin) return
-  const [, h] = lyricsWin.getContentSize()
+/** Along the bottom of its screen (wide, centred; `kept`: or where it was dragged to since), or back where it was. */
+function placeLyrics(kept = false) {
+  if (!lyricsWin || !lyricsPlace) return
   if (style().bottom) {
-    const a = screen.getDisplayMatching(lyricsWin.getBounds()).workArea
-    const width = Math.min(1400, Math.round(a.width * 0.7))
-    lyricsWin.setBounds({ x: a.x + Math.round((a.width - width) / 2), y: a.y + a.height - h - 24, width, height: h })
+    const saved = settings().lyricsBottom
+    if (kept && saved && onScreen({ x: saved.x, y: saved.y - lyricsHeight })) lyricsPlace = saved
+    else {
+      const a = screen.getDisplayMatching(lyricsWin.getBounds()).workArea
+      const width = Math.min(1400, Math.round(a.width * 0.7))
+      lyricsPlace = { x: a.x + Math.round((a.width - width) / 2), y: a.y + a.height - 24, width }
+    }
   } else {
-    const b = settings().lyricsBounds
-    if (b && onScreen(b)) lyricsWin.setBounds({ x: b.x, y: b.y, width: Math.min(900, Math.max(260, b.width)), height: h })
+    const b = onScreen(settings().lyricsBounds)
+    if (b) lyricsPlace = { x: b.x, y: b.y, width: Math.min(900, Math.max(LYRICS_MIN, b.width)) }
+    else lyricsPlace = { ...lyricsPlace, y: lyricsPlace.y - lyricsHeight, width: Math.min(900, lyricsPlace.width) }
   }
-  const now = lyricsWin.getBounds()
-  lyricsAt = { x: now.x, y: now.y }
+  setLyricsBounds()
   lyricsWin.webContents.send('lyrics:resized')
 }
 
@@ -415,11 +443,7 @@ function lyricsVisibility() {
   if (hide && lyricsWin.isVisible()) lyricsWin.hide()
   else if (!hide && !lyricsWin.isVisible()) {
     lyricsWin.showInactive()
-    // shown again where it was (a hidden window may come back elsewhere)
-    if (lyricsAt && !style().bottom) {
-      const b = lyricsWin.getBounds()
-      if (b.x !== lyricsAt.x || b.y !== lyricsAt.y) lyricsWin.setBounds({ ...b, x: lyricsAt.x, y: lyricsAt.y })
-    }
+    setLyricsBounds() // shown again where it was (a hidden window may come back elsewhere)
   }
 }
 
@@ -432,7 +456,8 @@ function lyricsMenuItems(): MenuItemConstructorOptions[] {
     { label: '글자 크기', submenu: SIZES.map((label, n) => ({ label, type: 'radio' as const, checked: s.size === n, click: () => setStyle({ size: n }) })) },
     { label: '투명도', submenu: ([[1, '불투명'], [0.8, '80%'], [0.6, '60%'], [0.4, '40%']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.opacity === v, click: () => setStyle({ opacity: v }) })) },
     { label: '배경 투명도', submenu: PANEL_ALPHAS.map(([v, label]) => ({ label, type: 'radio' as const, checked: s.panelAlpha === v, click: () => setStyle({ panelAlpha: v }) })) },
-    { label: '떠 있을 때 배경', submenu: ([[0, '없음'], [1, '옅게'], [2, '진하게']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.backdrop === v, click: () => setStyle({ backdrop: v }) })) },
+    { label: '미니 플레이어를 최소화하면 글자만', type: 'checkbox', checked: s.floatMinimized, click: (i) => setStyle({ floatMinimized: i.checked }) },
+    { label: '글자만 떠 있을 때 배경', enabled: s.floatMinimized, submenu: ([[0, '없음'], [1, '옅게'], [2, '진하게']] as const).map(([v, label]) => ({ label, type: 'radio' as const, checked: s.backdrop === v, click: () => setStyle({ backdrop: v }) })) },
     {
       label: '강조색',
       submenu: [
@@ -488,7 +513,7 @@ function openMini() {
     alwaysOnTop: true,
     skipTaskbar: isMac, // Windows: its own taskbar button, grouped with the app's
     fullscreenable: false,
-    minimizable: true, // minimized: the lyrics float on their own
+    minimizable: true, // minimized: the lyrics window stays
     maximizable: false,
     title: 'muzplayer',
     icon: join(RENDERER, 'icon.png'),
@@ -755,17 +780,9 @@ function ipc() {
   ipcMain.on('lyrics:height', (e, h: number) => {
     if (!lyricsWin || e.sender !== lyricsWin.webContents || !Number.isFinite(h)) return
     const height = Math.round(Math.min(520, Math.max(40, h)))
-    if (style().bottom) {
-      // along the bottom: it grows upwards
-      const b = lyricsWin.getBounds()
-      const a = screen.getDisplayMatching(b).workArea
-      lyricsWin.setBounds({ ...b, y: a.y + a.height - height - 24, height })
-    } else {
-      // at the place it was put, not wherever the window manager thinks it was
-      const b = lyricsWin.getBounds()
-      const at = lyricsAt ?? b
-      if (b.height !== height || b.x !== at.x || b.y !== at.y) lyricsWin.setBounds({ x: at.x, y: at.y, width: b.width, height })
-    }
+    if (height === lyricsHeight) return
+    lyricsHeight = height
+    setLyricsBounds()
   })
   // locked: the window lets the mouse through, but the unlock button under the pointer takes it
   ipcMain.on('lyrics:interactive', (e, on: boolean) => {
@@ -774,25 +791,20 @@ function ipc() {
   })
   // its sides dragged (lyrics.html): the width from where the drag began, kept between the limits;
   // the left side moves the window too, and along the bottom it stays centred
-  let dragFrom: Electron.Rectangle | null = null
+  let dragFrom: Place | null = null
   ipcMain.on('lyrics:resize', (e, edge: 'left' | 'right' | 'end', dx: number) => {
-    if (!lyricsWin || e.sender !== lyricsWin.webContents) return
+    if (!lyricsWin || !lyricsPlace || e.sender !== lyricsWin.webContents) return
     if (edge === 'end') {
       dragFrom = null
-      if (!style().bottom) {
-        const b = lyricsWin.getBounds()
-        update({ lyricsBounds: { x: b.x, y: b.y, width: b.width } })
-      }
-      return
+      return saveLyricsPlace()
     }
     if (!Number.isFinite(dx)) return
-    dragFrom ??= lyricsWin.getBounds()
+    dragFrom ??= lyricsPlace
     const grow = style().bottom ? 2 * (edge === 'left' ? -dx : dx) : edge === 'left' ? -dx : dx
     const width = Math.round(Math.min(lyricsMax(), Math.max(LYRICS_MIN, dragFrom.width + grow)))
     const x = style().bottom ? dragFrom.x - Math.round((width - dragFrom.width) / 2) : edge === 'left' ? dragFrom.x + dragFrom.width - width : dragFrom.x
-    const y = lyricsWin.getBounds().y
-    lyricsWin.setBounds({ x, y, width, height: lyricsWin.getBounds().height })
-    lyricsAt = { x, y }
+    lyricsPlace = { ...lyricsPlace, x, width }
+    setLyricsBounds()
   })
   ipcMain.on('lyrics:menu', (e) => {
     if (!lyricsWin || e.sender !== lyricsWin.webContents) return
