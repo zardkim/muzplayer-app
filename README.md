@@ -2,7 +2,9 @@
 
 [muzplayer](https://github.com/zardkim/muzplayer)는 NAS에 두는 셀프호스팅 음악 플레이어입니다. 이 앱은 그 서버에 접속하는 **Windows·Mac용 데스크톱 앱**입니다. 창 안에는 서버의 웹 화면을 그대로 띄우고, 브라우저로는 안 되는 기능을 더합니다.
 
-> English: a desktop client (Electron) for a [muzplayer](https://github.com/zardkim/muzplayer) server — tray / menu bar, global shortcuts, a mini player with lyrics, keeps playing with the window closed. Download from [Releases](https://github.com/zardkim/muzplayer-app/releases).
+> English: a desktop client (Electron) for a [muzplayer](https://github.com/zardkim/muzplayer) server — tray / menu bar, global shortcuts, a mini player with a seek bar, a floating lyrics window, keeps playing with the window closed. Download from [Releases](https://github.com/zardkim/muzplayer-app/releases).
+
+<img src="docs/mini.png" width="420" alt="미니 플레이어와 가사 창">
 
 ## 기능
 
@@ -10,13 +12,14 @@
 |---|---|
 | **창을 닫아도 재생** | Windows는 트레이, Mac은 메뉴 막대에서 계속 재생합니다. 메뉴에서 재생·일시정지·다음·이전을 하고, 지금 곡이 보입니다(맥은 아이콘 옆에 곡 이름) |
 | **전역 단축키** | 다른 프로그램을 쓰는 중에도 조작합니다. 설정에서 바꾸거나 끌 수 있습니다 |
-| **미니 플레이어** | 늘 다른 창 위에 떠 있는 작은 창(커버·곡·⏮ ⏯ ⏭)으로, 테마 색을 따르고 가장자리를 끌어 크기를 바꿉니다. 곡에 뮤직영상이 있으면 영상 버튼이 나옵니다. 가사는 따로 떠 있는 창에 2줄(지금·다음) 또는 3줄(이전·지금·다음)로 나오고, 긴 줄은 넘겨서 다 보여 줍니다. 미니 플레이어를 최소화해도 가사 창은 그대로 남습니다(가사 창 메뉴에서 글자만 떠 있게 바꿀 수 있음) |
-| **가사 창 설정** | 잠금(클릭이 뒤로 통과), 글자 크기·투명도·배경 투명도(95%·글자만까지)·최소화하면 글자만·강조색(단색·그라데이션), 가사 없거나 일시정지면 숨기기, 화면 아래 가로로. 가사 창 우클릭이나 트레이 메뉴의 "가사 창"에서 바꿉니다 |
+| **미니 플레이어** | 늘 다른 창 위에 떠 있는 작은 창(커버·곡·⏮ ⏯ ⏭)으로, 재생 중인 곡의 커버 색(또는 테마 색)을 따르고 가장자리를 끌어 크기를 바꿉니다. 재생 시간과 진행바가 나오고, 진행바를 누르거나 끌어 위치를 옮깁니다(누른 뒤 방향키로 5초씩). 음악에 맞춰 막대가 움직입니다. 곡에 뮤직영상이 있으면 영상 버튼이 나옵니다. 가사는 따로 떠 있는 창에 2줄(지금·다음) 또는 3줄(이전·지금·다음)로 나오고, 긴 줄은 넘겨서 다 보여 줍니다. 미니 플레이어를 최소화해도 가사 창은 그대로 남습니다(가사 창 메뉴에서 글자만 떠 있게 바꿀 수 있음) |
+| **가사 창 설정** | 잠금(클릭이 뒤로 통과), 글자 크기·투명도·배경 투명도(95%·글자만까지)·최소화하면 글자만·강조색(단색·그라데이션), 가사 없거나 일시정지면 숨기기, 화면 아래 가로로. 배경을 투명하게 해도 부르는 줄은 밝은 색으로 나와 어두운 화면에서 읽힙니다. 가사 창 우클릭이나 트레이 메뉴의 "가사 창"에서 바꿉니다 |
 | **Windows 작업 표시줄** | 플레이어를 최소화하면 미니 플레이어가 대신 작업 표시줄에 남고, 미리보기에 ⏮ ⏯ ⏭ 버튼이 있습니다(트레이 메뉴에서 끌 수 있음) |
 | **복사·붙여넣기** | 입력칸·선택한 글자·링크에서 우클릭하면 잘라내기·복사·붙여넣기·모두 선택·링크 주소 복사가 나옵니다. Mac에서는 ⌘와 함께 ⌃C·⌃V·⌃X·⌃A·⌃Z도 됩니다(가상머신의 Windows 키보드) |
 | **미디어 키** | 키보드의 ⏯ ⏭ ⏮, Windows 미디어 카드, 맥 제어 센터의 "지금 재생 중" |
 | **로그인할 때 열기** | 컴퓨터를 켜면 창 없이 트레이·메뉴 막대에만 뜹니다 |
-| **앱 안에서 업데이트** | 서버의 설정 → 홈 화면에 추가에서 **지금 업데이트**를 누르면 새 버전을 받아 바꿔 넣고 다시 엽니다 |
+| **앱 안에서 업데이트** | 새 버전이 있으면 사이드바에 알림이 나옵니다. **지금 업데이트**를 누르면 받아서 바꿔 넣고 다시 엽니다. 설정 → 버전 정보 → **업데이트 확인**으로 직접 확인할 수도 있습니다 |
+| **원격 재생** | 앱이 떠 있으면 휴대폰·Siri·AI 비서에서 이 컴퓨터로 음악을 틉니다([외부 연동](https://github.com/zardkim/muzplayer/wiki/외부-연동)) |
 | **서버 하나** | 처음에 서버 주소(예: `192.168.0.10:18150`, `https://music.example.com`)를 넣습니다. NAS가 직접 만든 https 인증서는 확인 후 그 인증서만 신뢰합니다 |
 
 단축키 기본값:
@@ -78,6 +81,12 @@ codesign --force --deep -s - /Applications/muzplayer.app   # M 칩 맥만: 이 �
 | 앱 안에서 업데이트 (Mac) | 0.85.0 이상 |
 | 미니 플레이어 가사·테마 색, 플레이어 바의 미니 플레이어 버튼 | 0.85.1 이상 |
 | 미니 플레이어 3줄 가사의 이전 줄 | 0.85.2 이상 |
+| 사이드바의 새 버전 알림 | 0.85.4 이상 |
+| 미니 플레이어의 뮤직영상 버튼 | 0.85.5 이상 |
+| 설정의 업데이트 확인 | 0.85.6 이상 |
+| 원격 재생 받기가 처음부터 켜짐 | 0.85.9 이상 |
+| 미니 플레이어의 움직이는 막대, 커버 색 | 0.89.0 이상 |
+| 미니 플레이어 진행바로 위치 이동 | 0.89.2 이상 |
 
 그보다 오래된 서버에서도 창에서 쓰는 것은 그대로 됩니다.
 
@@ -117,11 +126,12 @@ docker run --rm -v "$PWD":/project -w /project electronuserland/builder:wine \
 | `src/main/main.ts` | 창, 트레이(맥: 메뉴 막대), 단축키, 메뉴, 미니 플레이어, 로그인 항목, 업데이트, 이동 제한, IPC |
 | `src/main/server.ts` | 서버 연결 확인, 인증서 신뢰, 앱 전용 세션(`persist:muzplayer`) |
 | `src/main/settings.ts` | 설정 저장(서버, 창 위치, 단축키…) |
-| `src/preload/preload.ts` | 서버 페이지에 `window.muzNative`, 연결 화면에 `window.muzConnect`, 미니 플레이어에 `window.muzMini` |
+| `src/preload/preload.ts` | 서버 페이지에 `window.muzNative`, 연결 화면에 `window.muzConnect`, 미니 플레이어에 `window.muzMini`, 가사 창에 `window.muzLyrics` |
 | `src/renderer/connect.html` | 서버 주소·인증서·창·단축키 설정 화면 |
-| `src/renderer/mini.html` | 미니 플레이어(커버·곡·⏮ ⏯ ⏭·가사) |
+| `src/renderer/mini.html` | 미니 플레이어(커버·곡·⏮ ⏯ ⏭·시간과 진행바·움직이는 막대) |
+| `src/renderer/lyrics.html` | 가사 창(줄 수, 잠금, 투명도, 강조색) |
 
-서버 쪽 짝은 muzplayer 웹 앱의 `frontend/src/native.ts`입니다. 그곳에서 지금 곡·가사·테마 색을 보내고, 트레이·단축키·미니 플레이어의 명령을 실행합니다.
+서버 쪽 짝은 muzplayer 웹 앱의 `frontend/src/native.ts`입니다. 그곳에서 지금 곡과 재생 위치·가사·색(테마나 커버)·막대 높이를 보내고, 트레이·단축키·미니 플레이어의 명령(위치 이동 포함)을 실행합니다.
 
 **보안:**
 - `contextIsolation`과 `sandbox`가 켜져 있고, Node는 페이지에 노출하지 않습니다.
