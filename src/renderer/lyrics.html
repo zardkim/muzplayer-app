@@ -11,7 +11,7 @@
      colour, backdrop, along the bottom, locked) comes from the right-click menu or the tray's. -->
 <style>
   :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --accent: #e5484d;
-    --hl: var(--accent); --scale: 1; --backdrop: transparent; --panel-alpha: 1; --grad: none; }
+    --lit: var(--accent); --hl: var(--accent); --scale: 1; --backdrop: transparent; --panel-alpha: 1; --grad: none; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
@@ -26,9 +26,14 @@
   .panel.clear .line { text-shadow: 0 0 2px rgba(0, 0, 0, .95), 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); }
   .panel.clear .side, .panel.clear .none { color: #ffffff; opacity: .88; font-weight: 600; }
   .panel.clear:not(.locked) .box:hover { background: rgba(0, 0, 0, .35); }
+  /* half see-through in light colours (a white cover): dark text would be lost over a dark screen, so a
+     dark panel with light lines, which read over anything */
+  .panel.dim:not(.clear) .box { background: color-mix(in srgb, #161617 calc(var(--panel-alpha) * 100%), transparent); }
+  .panel.dim .line { text-shadow: 0 0 2px rgba(0, 0, 0, .9), 0 1px 3px rgba(0, 0, 0, .7); }
   .panel .now { color: var(--hl); font-size: calc(17px * var(--scale)); line-height: 1.45; font-weight: 700; }
   .panel .side { color: var(--muted); font-size: calc(14px * var(--scale)); line-height: 1.5; }
   .panel .none { color: var(--muted); font-size: calc(14px * var(--scale)); line-height: 1.5; }
+  .panel.dim .side, .panel.dim .none { color: #ffffff; opacity: .88; }
 
   /* floating: no background (or the one chosen); the lines carry a shadow so they read over anything */
   .float .box { background: var(--backdrop); transition: background .15s; }
@@ -98,7 +103,7 @@
 
   // the gradients (main.ts GRADIENTS names them in the menu)
   const GRADIENTS = {
-    theme: 'linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #ffffff))',
+    theme: 'linear-gradient(90deg, var(--base), color-mix(in srgb, var(--base) 45%, #ffffff))',
     sunset: 'linear-gradient(90deg, #ffb347, #ff5f6d 55%, #ff4fa0)',
     ocean: 'linear-gradient(90deg, #4facfe, #7f7fd5 55%, #c471f5)',
     aurora: 'linear-gradient(90deg, #43e97b, #38f9d7 50%, #4facfe)',
@@ -141,6 +146,24 @@
     $('next').textContent = (on && l.next) || ' '
     $('next').hidden = !on
   }
+  // a theme colour as [r, g, b], 0-255 (any CSS colour: drawn and read back), and how bright it is, 0-1
+  const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  function rgb(name) {
+    dot.clearRect(0, 0, 1, 1)
+    dot.fillStyle = '#888888'
+    dot.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    dot.fillRect(0, 0, 1, 1)
+    return [...dot.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }
+  const lum = (c) => c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i], 0)
+  // the accent for over a dark or unknown background: a dark one (made for a white page) lightened, its hue kept
+  function litAccent() {
+    let c = rgb('--accent')
+    const k = 255 / Math.max(...c, 1)
+    if (lum(c) < 0.4) c = c.map((x) => x * k)
+    for (let i = 0; i < 20 && lum(c) < 0.4; i++) c = c.map((x) => x + (255 - x) * 0.1)
+    return `rgb(${c.map(Math.round).join(' ')})`
+  }
   function paint() {
     const b = document.body.classList
     b.toggle('panel', mode !== 'float')
@@ -149,13 +172,17 @@
     b.toggle('bottom', !!style.bottom)
     const alpha = style.panelAlpha ?? 1
     b.toggle('clear', mode !== 'float' && alpha <= 0.2)
+    b.toggle('dim', mode !== 'float' && alpha < 0.7 && lum(rgb('--surface')) > 0.4)
+    const seeThrough = b.contains('float') || b.contains('clear') || b.contains('dim')
     const grad = GRADIENTS[String(style.color || '').replace('grad:', '')]
     b.toggle('grad', !!(String(style.color || '').startsWith('grad:') && grad))
     const root = document.documentElement.style
+    root.setProperty('--lit', litAccent())
+    root.setProperty('--base', seeThrough ? 'var(--lit)' : 'var(--accent)')
     root.setProperty('--scale', String([0.8, 1, 1.2, 1.4, 1.7][style.size ?? 1] ?? 1))
     root.setProperty('--panel-alpha', String(alpha))
     root.setProperty('--grad', grad || 'none')
-    root.setProperty('--hl', style.color && style.color.startsWith('#') ? style.color : 'var(--accent)')
+    root.setProperty('--hl', style.color && style.color.startsWith('#') ? style.color : 'var(--base)')
     root.setProperty('--backdrop', ['transparent', 'rgba(0,0,0,.28)', 'rgba(0,0,0,.6)'][style.backdrop ?? 0] ?? 'transparent')
     $('bottomBtn').title = style.bottom ? '원래 자리로' : '화면 아래 가로로'
     setTimeout(fit, 30)
@@ -177,6 +204,7 @@
   api.onTheme((c) => {
     if (!c) return
     for (const [k, v] of Object.entries(c)) if (v) document.documentElement.style.setProperty(`--${k}`, v)
+    paint() // what's readable depends on them
   })
 </script>
 </body>
