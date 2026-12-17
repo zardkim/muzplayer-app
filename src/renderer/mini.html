@@ -10,7 +10,7 @@
 <style>
   :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --line: #333333; --accent: #e5484d; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); user-select: none;
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); user-select: none; transition: background .6s;
     font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
   /* its size is the person's (dragged at its edges, main.ts MINI_MIN / MINI_MAX): the cover is as tall
      as the window allows, the text and buttons grow a little with it (--k: 0 at the smallest height) */
@@ -28,6 +28,10 @@
   button[aria-pressed="true"] { color: var(--accent); }
   svg { width: calc(18px + 6px * var(--k)); height: calc(18px + 6px * var(--k)); fill: currentColor; }
   svg.stroke { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; width: calc(17px + 6px * var(--k)); height: calc(17px + 6px * var(--k)); }
+  /* the bars moving with the music, behind the text and the buttons */
+  .bar { position: relative; }
+  #bars { position: absolute; left: calc(100vh + 0px); right: 12px; bottom: 8px; width: calc(100vw - 100vh - 12px); height: calc(100vh - 34px); opacity: .28; pointer-events: none; color: var(--accent); }
+  .text { position: relative; }
   .corner { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; -webkit-app-region: no-drag; }
   .corner button { width: 22px; height: 22px; color: var(--muted); }
   .corner svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; fill: none; }
@@ -37,6 +41,7 @@
 <body>
   <div class="bar">
     <img id="cover" src="icon.png" alt="" title="muzplayer 열기" />
+    <canvas id="bars" aria-hidden="true"></canvas>
     <div class="text">
       <div class="title" id="title">재생 중인 곡 없음</div>
       <div class="artist" id="artist"></div>
@@ -80,6 +85,57 @@
     $('lyricsBtn').setAttribute('aria-pressed', n ? 'true' : 'false')
     $('lines').textContent = n ? String(n) : ''
     $('lyricsBtn').title = n === 2 ? '가사 2줄 (누르면 3줄)' : n === 3 ? '가사 3줄 (누르면 끄기)' : '가사 끔 (누르면 2줄)'
+  })
+  // the bars moving with the music (their heights come from the page, 30 a second); null: none
+  let sent = null
+  let bars = []
+  let peaks = []
+  let frame = 0
+  let last = 0
+  function draw(now) {
+    frame = 0
+    const el = $('bars')
+    const g = el.getContext('2d')
+    const dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    const dpr = devicePixelRatio || 1
+    const w = el.clientWidth
+    const h = el.clientHeight
+    if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, w, h)
+    const n = sent?.bars.length || bars.length
+    if (!n) return
+    const own = getComputedStyle(el).color
+    const step = w / n
+    let moving = false
+    for (let i = 0; i < n; i++) {
+      const to = sent?.bars[i] ?? 0
+      bars[i] = (bars[i] ?? 0) + (to - (bars[i] ?? 0)) * (1 - Math.exp(-dt * 40))
+      peaks[i] = Math.max(bars[i], (peaks[i] ?? 0) - 0.6 * dt)
+      if (peaks[i] > 0.01) moving = true
+      g.fillStyle = own
+      const c = (look.colors || [])[i]
+      if (c) g.fillStyle = c
+      const x = i * step
+      if (look.look === 'dots') {
+        const rows = Math.floor(h / 4)
+        const lit = Math.round(bars[i] * rows)
+        for (let r = 0; r < lit; r++) g.fillRect(x, h - 3 - r * 4, step - 2, 3)
+        g.fillRect(x, h - 3 - Math.round(peaks[i] * (rows - 1)) * 4, step - 2, 3)
+      } else {
+        g.fillRect(x, h - bars[i] * (h - 4), step - 2, bars[i] * (h - 4))
+        g.fillRect(x, h - 3 - peaks[i] * (h - 4), step - 2, 2)
+      }
+    }
+    if (sent || moving) frame = requestAnimationFrame(draw)
+    else g.clearRect(0, 0, w, h)
+  }
+  let look = { look: 'dots', colors: null }
+  api.onBars((b) => {
+    sent = b
+    if (b) look = b
+    if (!frame) { last = performance.now() - 16; frame = requestAnimationFrame(draw) }
   })
   api.onTheme((c) => {
     if (!c) return

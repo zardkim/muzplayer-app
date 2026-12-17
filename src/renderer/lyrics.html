@@ -21,7 +21,7 @@
   .bottom .box { text-align: center; padding: 10px 56px; }
 
   /* panel: beside the mini player, its colours */
-  .panel .box { background: color-mix(in srgb, var(--surface) calc(var(--panel-alpha) * 100%), transparent); color: var(--ink); }
+  .panel .box { background: color-mix(in srgb, var(--surface) calc(var(--panel-alpha) * 100%), transparent); color: var(--ink); transition: background .6s; }
   /* its background (almost) gone: the lines as when floating, white with a shadow */
   .panel.clear .line { text-shadow: 0 0 2px rgba(0, 0, 0, .95), 0 1px 3px rgba(0, 0, 0, .9), 0 0 8px rgba(0, 0, 0, .6); }
   .panel.clear .side, .panel.clear .none { color: #ffffff; opacity: .88; font-weight: 600; }

@@ -28,6 +28,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
   contextBridge.exposeInMainWorld('muzMini', {
     command: (cmd: 'toggle' | 'next' | 'prev' | 'open' | 'close' | 'lyrics' | 'minimize' | 'video') => ipcRenderer.send('mini:command', cmd),
     onState: (handler: (s: unknown) => void) => ipcRenderer.on('mini:state', (_e, s) => handler(s)),
+    onBars: (handler: (b: unknown) => void) => ipcRenderer.on('mini:bars', (_e, b) => handler(b)),
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
     onLyricsShown: (handler: (lines: number) => void) => ipcRenderer.on('mini:lyricsShown', (_e, lines) => handler(lines)),
     onTheme: (handler: (c: Record<string, string> | null) => void) => ipcRenderer.on('mini:theme', (_e, c) => handler(c)),
@@ -54,6 +55,14 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
     lyric: (l: { prev?: string; now: string; next: string; synced: boolean } | null) => ipcRenderer.send('muz:lyric', l),
     theme: (colors: Record<string, string>) => ipcRenderer.send('muz:theme', colors),
     toggleMini: () => ipcRenderer.send('muz:mini'),
+    /** Since 0.7.6: which windows can be seen (now and at every change), and the mini player's bars
+     *  moving with the music. */
+    onWindows: (handler: (w: { main: boolean; mini: boolean }) => void) => {
+      ipcRenderer.removeAllListeners('muz:windows')
+      ipcRenderer.on('muz:windows', (_e, w) => handler(w))
+      ipcRenderer.send('muz:windows')
+    },
+    bars: (b: { look: 'dots' | 'bars'; bars: number[]; colors: string[] | null } | null) => ipcRenderer.send('muz:bars', b),
     // downloads the installer (a Mac: the zip) at this address (the server's latest release), installs
     // it and restarts in the new version; progress (0..1) to onUpdateProgress. Since app 0.3.0 (a Mac: 0.5.0).
     ...(updates

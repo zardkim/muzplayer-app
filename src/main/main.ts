@@ -105,8 +105,16 @@ function createWindow() {
     win?.hide()
     openMini()
   })
+  for (const ev of ['show', 'hide', 'minimize', 'restore'] as const) win.on(ev as 'show', tellWindows)
   guardNavigation(win)
   editing(win)
+}
+
+/** The page: which windows can be seen. It draws its bars moving with the music, and sends the mini
+ *  player's, only for those. */
+function tellWindows() {
+  const seen = (w: BrowserWindow | null) => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized()
+  win?.webContents.send('muz:windows', { main: seen(win), mini: seen(mini) })
 }
 
 /** Copy and paste in the page: a right-click menu (Electron has none of its own), and on a Mac
@@ -527,10 +535,12 @@ function openMini() {
     mini?.webContents.send('mini:lyricsShown', settings().miniLyricsLines)
     mini?.webContents.send('mini:state', state)
     setThumbar()
+    tellWindows()
   })
   mini.on('minimize', setLyricsMode)
   mini.on('restore', setLyricsMode)
   mini.on('show', setLyricsMode)
+  for (const ev of ['show', 'hide', 'minimize', 'restore'] as const) mini.on(ev as 'show', tellWindows)
   mini.on('close', () => {
     const b = mini!.getBounds()
     update({ miniBounds: { x: b.x, y: b.y, width: b.width, height: b.height }, mini: quitting }) // open again next time only if open at quit
@@ -538,6 +548,7 @@ function openMini() {
   })
   mini.on('closed', () => {
     mini = null
+    if (!quitting) tellWindows()
     refreshTray()
   })
   mini.once('ready-to-show', openLyrics)
@@ -841,6 +852,18 @@ function ipc() {
     mini?.webContents.send('mini:theme', colors)
     lyricsWin?.webContents.send('lyrics:theme', colors)
     if (colors.bg) mini?.setBackgroundColor(colors.bg)
+  })
+  ipcMain.on('muz:windows', (e) => {
+    if (e.sender === win?.webContents) tellWindows()
+  })
+  ipcMain.on('muz:bars', (e, b: { look?: unknown; bars?: unknown; colors?: unknown } | null) => {
+    if (e.sender !== win?.webContents || !mini) return
+    const ok = b && Array.isArray(b.bars) && b.bars.length <= 64
+    mini.webContents.send('mini:bars', ok ? {
+      look: b.look === 'bars' ? 'bars' : 'dots',
+      bars: (b.bars as unknown[]).map((x) => Math.min(1, Math.max(0, Number(x) || 0))),
+      colors: Array.isArray(b.colors) ? b.colors.slice(0, 64).map(String) : null, // (a canvas fill: anything else is ignored)
+    } : null)
   })
   ipcMain.on('muz:mini', (e) => {
     if (e.sender === win?.webContents) toggleMini()
