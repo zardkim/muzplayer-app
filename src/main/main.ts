@@ -577,8 +577,51 @@ function registerShortcuts(s: Shortcuts): string[] {
 function buildMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      // a Mac: the app's own menu (About, Hide, Quit ⌘Q) and Edit, without which ⌘C ⌘V ⌘A do nothing in the page
-      ...(isMac ? ([{ role: 'appMenu' }, { role: 'editMenu', label: '편집' }] as MenuItemConstructorOptions[]) : []),
+      // a Mac: the app's own menu (About, Hide, Quit ⌘Q) and Edit, without which ⌘C ⌘V ⌘A do nothing in the page.
+      // Each item named here: Electron's appMenu/editMenu name theirs in English ("About muzplayer")
+      ...(isMac
+        ? ([
+            {
+              label: app.name,
+              submenu: [
+                { role: 'about', label: `${app.name}에 관하여` },
+                { type: 'separator' },
+                { label: '설정…', accelerator: 'Cmd+,', click: () => showConnect('settings') },
+                { type: 'separator' },
+                { role: 'services', label: '서비스' },
+                { type: 'separator' },
+                { role: 'hide', label: `${app.name} 가리기` },
+                { role: 'hideOthers', label: '기타 가리기' },
+                { role: 'unhide', label: '모두 보기' },
+                { type: 'separator' },
+                { role: 'quit', label: `${app.name} 종료` },
+              ],
+            },
+            {
+              label: '편집',
+              submenu: [
+                { role: 'undo', label: '실행 취소' },
+                { role: 'redo', label: '실행 복귀' },
+                { type: 'separator' },
+                { role: 'cut', label: '오려두기' },
+                { role: 'copy', label: '복사하기' },
+                { role: 'paste', label: '붙여넣기' },
+                { role: 'pasteAndMatchStyle', label: '붙여넣기 및 스타일 일치시키기' },
+                { role: 'delete', label: '삭제' },
+                { role: 'selectAll', label: '모두 선택' },
+              ],
+            },
+            {
+              label: '윈도우',
+              submenu: [
+                { role: 'minimize', label: '최소화' },
+                { role: 'zoom', label: '확대/축소' },
+                { type: 'separator' },
+                { role: 'front', label: '모두 앞으로 가져오기' },
+              ],
+            },
+          ] as MenuItemConstructorOptions[])
+        : []),
       {
         label: '파일',
         submenu: [
