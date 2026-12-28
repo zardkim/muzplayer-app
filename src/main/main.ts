@@ -177,10 +177,10 @@ function showConnect(reason?: string) {
   void win?.loadFile(join(RENDERER, 'connect.html'), { query: reason ? { reason } : {} })
 }
 
-function openServer(p: Probe) {
+function openServer(p: Probe, loading = false) {
   server = p
   remember(p.origin)
-  void win?.loadURL(p.origin + '/')
+  if (!loading) void win?.loadURL(p.origin + '/')
   refreshTray()
   buildMenu()
 }
@@ -939,9 +939,16 @@ app.whenReady().then(async () => {
   createTray()
   const failed = registerShortcuts(settings().shortcuts)
   if (failed.length) console.warn('shortcuts taken by another app:', failed.join(', '))
+  // the saved server's page starts loading while the server is checked, not after (one wait fewer
+  // at every start); a check that fails puts the connect page in its place
+  const saved = settings().servers[0]
+  if (saved) {
+    server = { ok: true, origin: saved }
+    void win?.loadURL(saved + '/')
+  }
   const found = await firstReachable()
   if (found) {
-    openServer(found)
+    openServer(found, found.origin === saved)
     if (settings().mini) toggleMini()
     if (!atLeast(found.version, MIN_SERVER)) console.warn(`server ${found.version}: tray and shortcuts need ${MIN_SERVER}`)
   } else showConnect(settings().servers.length ? 'unreachable' : undefined)
