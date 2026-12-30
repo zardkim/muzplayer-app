@@ -295,9 +295,9 @@ let lyricsSetting = false // the window is being set from lyricsPlace: its move 
 let lyricsSet: Electron.Rectangle | null = null // what it read back as then
 const lyricsMode = () => (style().floatMinimized && mini?.isMinimized() ? 'float' : 'panel')
 
-/** The lyrics button: 2 lines → 3 lines → off → 2 lines. */
+/** The lyrics button: 1 line → 2 lines → 3 lines → off → 1 line. */
 function cycleMiniLyrics() {
-  const lines = ({ 2: 3, 3: 0, 0: 2 } as const)[settings().miniLyricsLines] ?? 2
+  const lines = ({ 1: 2, 2: 3, 3: 0, 0: 1 } as const)[settings().miniLyricsLines] ?? 2
   update({ miniLyricsLines: lines })
   mini?.webContents.send('mini:lyricsShown', lines)
   if (!lines) return lyricsWin?.close()
@@ -533,6 +533,7 @@ function openMini() {
   mini.webContents.on('did-finish-load', () => {
     mini?.webContents.send('mini:theme', colors)
     mini?.webContents.send('mini:lyricsShown', settings().miniLyricsLines)
+    mini?.webContents.send('mini:coverLook', settings().coverLook)
     mini?.webContents.send('mini:state', state)
     setThumbar()
     tellWindows()
@@ -829,6 +830,20 @@ function ipc() {
     else if (cmd === 'close') mini?.close()
     else if (cmd === 'lyrics') cycleMiniLyrics()
     else if (cmd === 'minimize') mini?.minimize()
+  })
+  // the cover's look: the same in the mini player and on the player page, whichever was pressed
+  const COVER_LOOKS = ['cover', 'cd', 'vinyl', 'cassette']
+  const setCoverLook = (look: unknown, from: Electron.WebContents) => {
+    if (typeof look !== 'string' || !COVER_LOOKS.includes(look)) return
+    if (look !== settings().coverLook) update({ coverLook: look })
+    if (from !== mini?.webContents) mini?.webContents.send('mini:coverLook', look)
+    if (from !== win?.webContents) win?.webContents.send('muz:coverLook', look)
+  }
+  ipcMain.on('mini:coverLook', (e, look: unknown) => {
+    if (e.sender === mini?.webContents) setCoverLook(look, e.sender)
+  })
+  ipcMain.on('muz:coverLook', (e, look: unknown) => {
+    if (e.sender === win?.webContents) setCoverLook(look, e.sender)
   })
   ipcMain.on('mini:seek', (e, seconds: number) => {
     if (e.sender !== mini?.webContents || !server || !state?.seekable || !Number.isFinite(seconds)) return

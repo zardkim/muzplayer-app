@@ -37,7 +37,8 @@ export interface Settings {
   shortcuts: Shortcuts
   mini: boolean // the mini player was open at quit: open it again
   miniBounds: { x: number; y: number; width?: number; height?: number } | null // its place and the size it was given
-  miniLyricsLines: 0 | 2 | 3 // the lyrics window beside the mini player: off, the line sung and the next, or with the one before too
+  miniLyricsLines: 0 | 1 | 2 | 3 // the lyrics window beside the mini player: off, the line sung, with the next, or with the one before too
+  coverLook: string // the mini player's cover: cover | cd | vinyl | cassette (the same as the player page's)
   lyricsBounds: { x: number; y: number; width: number } | null // where the lyrics window was
   lyricsBottom: { x: number; y: number; width: number } | null // along the bottom of the screen: where it was dragged to there (y: its bottom edge)
   minimizeToMini: boolean // Windows: minimizing the player hides it and leaves the mini player (in the taskbar)
@@ -60,6 +61,7 @@ const DEFAULTS: Settings = {
   mini: false,
   miniBounds: null,
   miniLyricsLines: 2,
+  coverLook: 'cover',
   lyricsBounds: null,
   lyricsBottom: null,
   minimizeToMini: process.platform === 'win32',
@@ -76,7 +78,7 @@ export function settings(): Settings {
     const saved = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings> & { miniLyrics?: boolean }
     // 0.6.0 kept lyrics on or off
     if (saved.miniLyricsLines === undefined && saved.miniLyrics === false) saved.miniLyricsLines = 0
-    if (![0, 2, 3].includes(saved.miniLyricsLines as number)) delete saved.miniLyricsLines
+    if (![0, 1, 2, 3].includes(saved.miniLyricsLines as number)) delete saved.miniLyricsLines
     delete saved.miniLyrics
     cache = { ...DEFAULTS, ...saved, servers: (saved.servers ?? []).slice(0, 1), shortcuts: { ...DEFAULT_SHORTCUTS, ...saved.shortcuts }, lyricsStyle: { ...DEFAULT_LYRICS_STYLE, ...saved.lyricsStyle }, bounds: { ...DEFAULTS.bounds, ...saved.bounds } }
   } catch {

@@ -6,7 +6,7 @@
 <title>muzplayer</title>
 <!-- the mini player (main.ts openMini): above other windows; drag it anywhere. The title opens the
      player; the cover changes its look (the cover, a turning CD, a record with its tonearm, a cassette). Its colours are the page's theme. The lyrics are a window of their own (lyrics.html):
-     the mic button shows 2 lines → 3 lines → none; minimized (—), the lyrics float on their own. -->
+     the mic button shows 1 line → 2 lines → 3 lines → none; minimized (—), the lyrics float on their own. -->
 <style>
   :root { --bg: #1b1b1b; --surface: #262626; --surface-2: #303030; --ink: #eeeeee; --muted: #9a9a9a; --line: #333333; --accent: #e5484d; }
   * { box-sizing: border-box; }
@@ -96,7 +96,7 @@
         <button data-c="prev" aria-label="이전 곡" title="이전 곡"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
         <button data-c="toggle" id="toggle" aria-label="재생" title="재생 / 일시정지"><svg viewBox="0 0 24 24"><path id="icon" d="M8 5v14l11-7z"/></svg></button>
         <button data-c="next" aria-label="다음 곡" title="다음 곡"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-        <button data-c="lyrics" id="lyricsBtn" aria-label="가사" title="가사: 2줄 → 3줄 → 끄기" aria-pressed="false"><svg class="stroke" viewBox="0 0 24 24"><path d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3"/></svg></button>
+        <button data-c="lyrics" id="lyricsBtn" aria-label="가사" title="가사: 1줄 → 2줄 → 3줄 → 끄기" aria-pressed="false"><svg class="stroke" viewBox="0 0 24 24"><path d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3"/></svg></button>
         <span class="badge" id="lines"></span>
         <!-- the song has a music video: its list opens in the player's window -->
         <button data-c="video" id="videoBtn" aria-label="뮤직영상" title="뮤직영상 보기" hidden><svg class="stroke" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M10 8.5v5l4.5-2.5z"/></svg></button>
@@ -130,11 +130,18 @@
     $('disc').title = `표지 모양: ${NAMES[coverLook]} (누르면 ${NAMES[next]})`
     $('disc').setAttribute('aria-label', $('disc').title)
   }
-  function stepLook() {
-    coverLook = LOOKS[(LOOKS.indexOf(coverLook) + 1) % LOOKS.length]
-    localStorage.setItem('muz.miniCover', coverLook)
+  function setLook(look) {
+    if (!LOOKS.includes(look)) return
+    coverLook = look
+    localStorage.setItem('muz.miniCover', look)
     showLook()
   }
+  // a press: here, and on the player page too (main.ts passes it on)
+  function stepLook() {
+    setLook(LOOKS[(LOOKS.indexOf(coverLook) + 1) % LOOKS.length])
+    api.coverLook?.(coverLook)
+  }
+  api.onCoverLook?.(setLook)
   $('disc').addEventListener('click', stepLook)
   $('disc').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stepLook() } })
   showLook()
@@ -238,12 +245,12 @@
     $('videoBtn').hidden = !s?.video
     setTime(s)
   })
-  // how many lines the lyrics window shows: 0 (off), 2 or 3
+  // how many lines the lyrics window shows: 0 (off), 1, 2 or 3
   api.onLyricsShown((lines) => {
     const n = lines === true ? 2 : Number(lines) || 0
     $('lyricsBtn').setAttribute('aria-pressed', n ? 'true' : 'false')
     $('lines').textContent = n ? String(n) : ''
-    $('lyricsBtn').title = n === 2 ? '가사 2줄 (누르면 3줄)' : n === 3 ? '가사 3줄 (누르면 끄기)' : '가사 끔 (누르면 2줄)'
+    $('lyricsBtn').title = n === 1 ? '가사 1줄 (누르면 2줄)' : n === 2 ? '가사 2줄 (누르면 3줄)' : n === 3 ? '가사 3줄 (누르면 끄기)' : '가사 끔 (누르면 1줄)'
   })
   // the bars moving with the music (their heights come from the page, 30 a second); null: none
   let sent = null

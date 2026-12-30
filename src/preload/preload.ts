@@ -33,6 +33,9 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
     onLyric: (handler: (l: unknown) => void) => ipcRenderer.on('mini:lyric', (_e, l) => handler(l)),
     onLyricsShown: (handler: (lines: number) => void) => ipcRenderer.on('mini:lyricsShown', (_e, lines) => handler(lines)),
     onTheme: (handler: (c: Record<string, string> | null) => void) => ipcRenderer.on('mini:theme', (_e, c) => handler(c)),
+    // the cover's look (cover | cd | vinyl | cassette), shared with the player page
+    coverLook: (look: string) => ipcRenderer.send('mini:coverLook', look),
+    onCoverLook: (handler: (look: string) => void) => ipcRenderer.on('mini:coverLook', (_e, look) => handler(look)),
   })
 } else if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('muzConnect', {
@@ -80,6 +83,13 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/lyrics.html'))
     onSeek: (handler: (seconds: number) => void) => {
       ipcRenderer.removeAllListeners('muz:seek')
       ipcRenderer.on('muz:seek', (_e, seconds: number) => handler(seconds))
+    },
+    /** Since 0.8.3: the cover's look (cover | cd | vinyl | cassette), the same on the player page and in
+     *  the mini player: the page tells it at every change, and hears a press on the mini player's cover. */
+    coverLook: (look: string) => ipcRenderer.send('muz:coverLook', look),
+    onCoverLook: (handler: (look: string) => void) => {
+      ipcRenderer.removeAllListeners('muz:coverLook')
+      ipcRenderer.on('muz:coverLook', (_e, look: string) => handler(look))
     },
     /** Commands from the tray and the global shortcuts. */
     onCommand: (handler: (cmd: Command) => void) => {
