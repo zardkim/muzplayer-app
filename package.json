@@ -1,7 +1,7 @@
 {
   "name": "muzplayer-windows",
   "productName": "muzplayer",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "description": "muzplayer for Windows and macOS: a client for your muzplayer server",
   "author": "nuricom",
   "license": "GPL-3.0-or-later",
@@ -18,8 +18,12 @@
   },
   "devDependencies": {
     "@types/node": "22.19.1",
-    "electron": "44.10.1",
+    "electron": "44.13.4",
     "electron-builder": "26.18.1",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "tar": "8.2.4",
+    "semver@7": "7.8.6"
   }
 }
